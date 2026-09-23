@@ -1,0 +1,12 @@
+[submodule "hm-modules"]
+	path = hm-modules
+	url = ../hm-modules.git
+[submodule "nix-quadlet-stacks"]
+	path = nix-quadlet-stacks
+	url = ../nix-quadlet-stacks.git
+[submodule "nix-system-config"]
+	path = nix-system-config
+	url = ../nix-system-config.git
+[submodule "nix-system-modules"]
+	path = nix-system-modules
+	url = ../nix-system-modules.git

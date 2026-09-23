@@ -4,6 +4,9 @@
 			"path": "."
 		},
 		{
+			"path": "nix-private"
+		},
+		{
 			"path": "hm-modules"
 		},
 		{
@@ -33,6 +36,7 @@
 	"settings": {
 		"files.exclude": {
 			"_tarowRef": true,
+			"nix-private": true,
 			"hm-modules": true,
 			"nix-installer": true,
 			"nix-odroid-m1s": true,

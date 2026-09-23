@@ -1,0 +1,22 @@
+# Hidden files (allow agents config)
+.*
+!.agents/
+!..gitignore/
+!..gitmodules/
+
+# Private working documents & logs
+_*
+
+# Standalone & private repos
+nix-private
+nix-odroid-m1s
+nix-installer
+
+# Deployment secrets & extra-files
+*keys*.txt
+
+# Build artifacts & backups
+result
+result-*
+*.bak
+*.swp
