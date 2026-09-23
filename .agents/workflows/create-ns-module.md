@@ -1,0 +1,45 @@
+---
+description: Create a new custom NixOS system module in nix-system-modules
+---
+
+# Workflow: Create a New nsModule
+
+This workflow describes how to create a new custom NixOS system-level module within the `nix-system-modules` repository.
+
+## Steps
+
+1. **Choose a module name** (`nsCamelCase`, e.g., `nsNewFeature`). This becomes the `nsModules.<name>` option key.
+
+2. **Create the module directory**:
+   ```bash
+   mkdir -p /persist/storage/nix-platform/nix-system-modules/ns<Name>
+   ```
+
+3. **Create `default.nix`** using the template at nsTemplate/default.nix
+
+   Style rules:
+   - Use `with lib; let ... in { ... }` for readability
+   - All options must have a `description`
+   - The `enable` option must default to `false` (implicit in `mkEnableOption`)
+   - Do **not** add `virtualisation.quadlet.*` options — those belong in `nix-quadlet-stacks`
+
+4. **Generate README**: Run the documentation generator to write option tables and usage configurations:
+   ```bash
+   nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py nix-system-modules ns<Name>
+   ```
+
+5. **Auto-discovery**: `nix-system-modules/default.nix` uses `lib.myLib.readSubdirs` — do not manually register the module.
+
+6. **Crucial Git Rule**: DO NOT COMMIT CHANGES. DO NOT AUTOMATICALLY STAGE FILES. The user will handle all git updates. Wait for the user to stage the files before validating.
+
+6. **Update the hub**:
+   ```bash
+   nix flake update nix-system-modules --flake /persist/storage/nix-platform/nix-system-config
+   ```
+
+7. **Enable the module** in the relevant `configuration.nix` inside `nix-system-config`:
+   ```nix
+   nsModules.ns<Name>.enable = true;
+   ```
+
+8. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.

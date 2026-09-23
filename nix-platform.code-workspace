@@ -1,0 +1,44 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "hm-modules"
+		},
+		{
+			"path": "nix-quadlet-stacks"
+		},
+		{
+			"path": "nix-system-config"
+		},
+		{
+			"path": "nix-system-modules"
+		},
+		{
+			"path": "nix-installer"
+		},
+		{
+			"path": "nix-odroid-m1s"
+		},
+		{
+			"name": "_tarowRef/nix-config",
+			"path": "_tarowRef/nix-config"
+		},
+		{
+			"name": "_tarowRef/nix-podman-stacks",
+			"path": "_tarowRef/nix-podman-stacks"
+		}
+	],
+	"settings": {
+		"files.exclude": {
+			"_tarowRef": true,
+			"hm-modules": true,
+			"nix-installer": true,
+			"nix-odroid-m1s": true,
+			"nix-system-config": true,
+			"nix-system-modules": true,
+			"nix-quadlet-stacks": true,
+		}
+	}
+}

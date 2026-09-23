@@ -1,0 +1,61 @@
+---
+description: Create a new rootless Podman Quadlet stack in nix-quadlet-stacks
+---
+
+# Workflow: Create a New Quadlet Stack
+
+This workflow handles the creation of a new rootless Podman container stack within the `nix-quadlet-stacks` repository.
+
+## Prerequisites
+
+Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the extension system, auto-injected defaults, the `stack-files` config pattern, the `stack-secrets` pattern, and the `settingsFile` attrset pattern so you don't duplicate boilerplate.
+
+## Steps
+
+1. **Choose a stack name** (kebab-case, e.g., `my-app`). This becomes the `hmStacks.<name>` option key and the container name.
+
+2. **Create the stack directory**:
+   ```bash
+   mkdir -p /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/<name>
+   ```
+
+3. **Create `default.nix`** using the template at `quadlet-stacks/template/default.nix`. Follow these rules:
+   - Use `with lib; let ... in { ... }` for readability in modules
+   - Define `stack = "<name>";` as a local constant — **never use the implicit `name` argument** (avoids shadowing)
+   - Define `stackMetadata`, `cfg`, `appCfg`, `dataDir`, and `configDir` in the `let` block
+   - Derive `url` and `internalUrl` from `traefik-ext` computed attributes via `appCfg` (e.g. `appCfg.traefik-ext.url`), never hardcode domain strings
+   - Do **not** set `autoStart`, `serviceConfig.Restart*`, `containerConfig.autoUpdate`, `containerConfig.networks`, `containerConfig.addHosts`, `/etc/localtime`, or `/etc/timezone` — `stack-defaults.nix` injects these automatically
+   - Do **not** use `systemd.user.tmpfiles.rules` to create host directories — `stack-defaults.nix` auto-creates all volume host dirs via `ExecStartPre`
+   - Always include `traefik-ext`, `homepage-ext`, and `gatus-ext` blocks
+   - Use `stack-files` for all generated or static config file copies (not `ExecStartPre` scripts)
+   - Use `stack-secrets` for all secret injection (not `environmentFiles` or sops templates)
+   - If a generated config file is needed, declare the option with `type = <fmt>.type` and `apply = <fmt>.generate "filename"`, set its default with `mkDefault { ... }` in the config block, and pass it to `stack-files`
+   - If OIDC is needed, create `oidc.nix` using `quadlet-stacks/template/oidc.nix` and import it in `default.nix`
+   - **No 'File' Suffix**: Do NOT append `File` to the end of secret option names (e.g. use `password`, not `passwordFile`)
+   - **Template Compliance**: OIDC groups must use the `groups = { admin = ...; user = ...; }` structure. Admin users must be referenced from `cfg.adminUser` (provided by `systemInfo.adminUser`)
+
+4. **Generate `README.md`**: Run the documentation generator to write option tables, docs links, and usage configurations:
+   ```bash
+   nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py quadlet-stacks <name>
+   ```
+
+5. **Crucial Git Rule**: DO NOT COMMIT CHANGES. DO NOT AUTOMATICALLY STAGE FILES. The user will handle all git updates. Wait for the user to stage the files before proceeding to validation.
+
+6. **Update the hub's flake input**:
+   ```bash
+   nix flake update nix-quadlet-stacks --flake /persist/storage/nix-platform/nix-system-config
+   ```
+
+7. **Enable the stack** in `nix-system-config/systems/<host>/stacks-<user>.nix`:
+   ```nix
+   hmStacks.<name> = {
+     enable       = true;
+     imageVersion = "x.y.z";
+     # Bind sops secret paths to stack options, e.g.:
+     # secret    = config.sops.secrets."<name>/service_token".path;
+     # secretEnv = config.sops.secrets."<name>/api_key".path;
+   };
+   ```
+
+8. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.
+

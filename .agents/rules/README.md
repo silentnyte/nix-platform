@@ -1,0 +1,15 @@
+---
+trigger: always_on
+---
+
+# Workspace Rules
+
+This directory contains rules for the Antigravity agent to follow when working on this workspace.
+
+| Rule Name                               | Purpose               | Summary                                                                                                                                                |
+| :-------------------------------------- | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Nix Style Guide](nix-style-guide.md)   | Consistency           | Use `alejandra`. Prefer `with lib;` at the top of modules to reduce boilerplate. Use `let…in` for local variables.                                     |
+| [Flake Integrity](flake-integrity.md)   | Dependency Management | Never use `nix-shell`. Always commit the leaf repo first, then `nix flake update <input>` in the hub. Each repo has its own `flake.lock`.              |
+| [Module Isolation](module-isolation.md) | Clean Architecture    | `nsModules.*` = NixOS system config. `hmModules.*` = user config. `hmStacks.*` = containers. Never cross boundaries. Secrets binding stays in the hub. |
+| [Sops Secrets](sops-secrets.md)         | Secret Safety         | All sops secret paths are bound in `stacks-<user>.nix` in the hub. Never hard-code secrets. Always use `lib.types.path` for secret options.            |
+| [Agent Planning](planning.md)           | Streamlined Workflow  | Do not create planning artifacts (`implementation_plan.md`, `task.md`, `walkthrough.md`). Execute directly.                                            |
