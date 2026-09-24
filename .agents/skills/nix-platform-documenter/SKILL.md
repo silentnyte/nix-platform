@@ -16,10 +16,10 @@ Automatically parses options, types, descriptions, and comments across any repos
 
 ## Instructions
 
-Execute the script with the repository key as the first argument, and optionally a specific module name as the second:
+Execute the script with the repository key as the first argument, and optionally one or more module names:
 
 ```bash
-nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py <repo_key> [module_name]
+python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py <repo_key> [module_name ...]
 ```
 
 ### Supported Repo Keys:
@@ -30,11 +30,15 @@ nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-plat
 ### Examples:
 - Update all Home Manager module READMEs:
   ```bash
-  nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py hm-modules
+  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py hm-modules
+  ```
+- Update specific modules (space or comma-separated):
+  ```bash
+  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py quadlet-stacks alertmanager grafana jellyfin
   ```
 - Update only the `nsPodman` system module README:
   ```bash
-  nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py nix-system-modules nsPodman
+  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py nix-system-modules nsPodman
   ```
 
 ---

@@ -393,7 +393,7 @@ def parse_options(content, repo_info, item):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: generate_readmes.py <repo_type> [module_name]")
+        print("Usage: generate_readmes.py <repo_type> [module_name ...]")
         print("Supported repo types: quadlet-stacks (stacks), hm-modules (hm), nix-system-modules (ns)")
         sys.exit(1)
         
@@ -412,7 +412,12 @@ def main():
         print(f"Error: Target directory '{target_dir}' does not exist.")
         sys.exit(1)
         
-    target_modules = sys.argv[2:]
+    target_modules = set()
+    for arg in sys.argv[2:]:
+        for m in arg.split(","):
+            m = m.strip()
+            if m:
+                target_modules.add(m)
     
     for item in sorted(os.listdir(target_dir)):
         if target_modules and item not in target_modules:
@@ -431,7 +436,7 @@ def main():
             
         # Metadata parsing
         metadata = {}
-        meta_match = re.search(r"stackMetadata\s*=\s*\{([^}]+)\}", content)
+        meta_match = re.search(r"(?:stackMetadata|stackMeta)\s*=\s*\{([^}]+)\}", content)
         if meta_match:
             meta_block = meta_match.group(1)
             for key in ["displayName", "group", "description"]:
