@@ -22,7 +22,7 @@ Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the ext
 3. **Create `default.nix`** using the template at `quadlet-stacks/template/default.nix`. Follow these rules:
    - Use `with lib; let ... in { ... }` for readability in modules
    - Define `stack = "<name>";` as a local constant — **never use the implicit `name` argument** (avoids shadowing)
-   - Define `stackMetadata`, `cfg`, `appCfg`, `dataDir`, and `configDir` in the `let` block
+   - Define `stackMeta`, `cfg`, `appCfg`, `dataDir`, and `configDir` in the `let` block
    - Derive `url` and `internalUrl` from `traefik-ext` computed attributes via `appCfg` (e.g. `appCfg.traefik-ext.url`), never hardcode domain strings
    - Do **not** set `autoStart`, `serviceConfig.Restart*`, `containerConfig.autoUpdate`, `containerConfig.networks`, `containerConfig.addHosts`, `/etc/localtime`, or `/etc/timezone` — `stack-defaults.nix` injects these automatically
    - Do **not** use `systemd.user.tmpfiles.rules` to create host directories — `stack-defaults.nix` auto-creates all volume host dirs via `ExecStartPre`
@@ -58,4 +58,3 @@ Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the ext
    ```
 
 8. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.
-

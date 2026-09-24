@@ -181,7 +181,7 @@ def format_table_rows(options_data, display_name, item, prefix="", depth=0):
     for opt_name, opt_info in sorted(options_data.items()):
         desc_clean = opt_info['description'].replace("\n", " ")
         desc_clean = re.sub(r'\s+', ' ', desc_clean).strip()
-        desc_clean = desc_clean.replace("${stackMetadata.displayName}", display_name)
+        desc_clean = desc_clean.replace("${stackMeta.displayName}", display_name)
         desc_clean = desc_clean.replace("${stack}", item)
         desc_clean = desc_clean.replace("|", "\\|")
         desc_clean = desc_clean.replace("''", "'")
@@ -436,7 +436,7 @@ def main():
             
         # Metadata parsing
         metadata = {}
-        meta_match = re.search(r"(?:stackMetadata|stackMeta)\s*=\s*\{([^}]+)\}", content)
+        meta_match = re.search(r"(?:stackMeta)\s*=\s*\{([^}]+)\}", content)
         if meta_match:
             meta_block = meta_match.group(1)
             for key in ["displayName", "group", "description"]:
