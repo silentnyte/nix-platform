@@ -32,10 +32,10 @@ graph TD
 
 | Repository | Role | Purpose |
 | :--- | :--- | :--- |
-| [nix-system-config](file:///persist/storage/nix-platform/nix-system-config/README.md) | **Target Deployments** | Defines actual host configurations (`m1s`, `nixos-pveVM`, `vps`), maps users, and binds sops secrets to target options. |
-| [nix-system-modules](file:///persist/storage/nix-platform/nix-system-modules/README.md) | **System NixOS Modules** | Custom host-level services (rootless Podman/Docker base packages, Prometheus node exporter, VS Code server services). |
-| [hm-modules](file:///persist/storage/nix-platform/hm-modules/README.md) | **User HM Modules** | User environment modules (shell aliases, git options, VS Code user settings, custom Neovim configuration). |
-| [nix-quadlet-stacks](file:///persist/storage/nix-platform/nix-quadlet-stacks/README.md) | **Container Stacks** | Rootless Podman Quadlet configurations (30+ services like Immich, Vaultwarden, Authelia) managed as Home Manager options. |
+| [nix-system-config](nix-system-config/README.md) | **Target Deployments** | Defines actual host configurations (`m1s`, `nixos-pveVM`, `vps`), maps users, and binds sops secrets to target options. |
+| [nix-system-modules](nix-system-modules/README.md) | **System NixOS Modules** | Custom host-level services (rootless Podman/Docker base packages, Prometheus node exporter, VS Code server services). |
+| [hm-modules](hm-modules/README.md) | **User HM Modules** | User environment modules (shell aliases, git options, VS Code user settings, custom Neovim configuration). |
+| [nix-quadlet-stacks](nix-quadlet-stacks/README.md) | **Container Stacks** | Rootless Podman Quadlet configurations (34 services like Immich, Vaultwarden, Authelia) managed as Home Manager options. |
 
 ---
 
@@ -51,7 +51,7 @@ graph TD
 
 ### 1. Adding or Modifying a Stack/Module
 If you want to add a container stack (e.g. `my-app`):
-- Create the module inside [nix-quadlet-stacks/quadlet-stacks/my-app](file:///persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks) using the template in `template/`.
+- Create the module inside [nix-quadlet-stacks/quadlet-stacks/my-app](nix-quadlet-stacks/quadlet-stacks) using the template in `template/`.
 - Commit the changes inside the leaf `nix-quadlet-stacks` repository first.
 - Update the locked flake inputs in the hub's configuration:
   ```bash
@@ -59,7 +59,7 @@ If you want to add a container stack (e.g. `my-app`):
   ```
 
 ### 2. Enabling Stacks on a Host
-- Open [nix-system-config/systems/<hostname>/stacks-vops.nix](file:///persist/storage/nix-platform/nix-system-config/systems) and declare your configurations:
+- Open [nix-system-config/systems/<hostname>/stacks-vops.nix](nix-system-config/systems) and declare your configurations:
   ```nix
   hmStacks.my-app = {
     enable = true;
