@@ -13,3 +13,4 @@ This directory contains rules for the Antigravity agent to follow when working o
 | [Module Isolation](module-isolation.md) | Clean Architecture    | `nsModules.*` = NixOS system config. `hmModules.*` = user config. `hmStacks.*` = containers. Never cross boundaries. Secrets binding stays in the hub. |
 | [Sops Secrets](sops-secrets.md)         | Secret Safety         | All sops secret paths are bound in `stacks-<user>.nix` in the hub. Never hard-code secrets. Always use `lib.types.path` for secret options.            |
 | [Agent Planning](planning.md)           | Streamlined Workflow  | Do not create planning artifacts (`implementation_plan.md`, `task.md`, `walkthrough.md`). Execute directly.                                            |
+| [Documentation](documentation.md)       | Automated Docs        | Never manually edit module or stack `README.md` files. Always use `/nix-platform-documenter`.                                                                   |

@@ -34,9 +34,9 @@ Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the ext
    - **No 'File' Suffix**: Do NOT append `File` to the end of secret option names (e.g. use `password`, not `passwordFile`)
    - **Template Compliance**: OIDC groups must use the `groups = { admin = ...; user = ...; }` structure. Admin users must be referenced from `cfg.adminUser` (provided by `systemInfo.adminUser`)
 
-4. **Generate `README.md`**: Run the documentation generator to write option tables, docs links, and usage configurations:
+4. **Generate `README.md`**: NEVER manually create or edit `README.md`. Always use the `/nix-platform-documenter` skill:
    ```bash
-   nix run nixpkgs#python3 -- /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py quadlet-stacks <name>
+   python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py quadlet-stacks <name>
    ```
 
 5. **Crucial Git Rule**: DO NOT COMMIT CHANGES. DO NOT AUTOMATICALLY STAGE FILES. The user will handle all git updates. Wait for the user to stage the files before proceeding to validation.
