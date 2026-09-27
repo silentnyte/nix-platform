@@ -1,36 +1,85 @@
+#!/usr/bin/env python3
 import os
 import sys
 import re
+import json
+import subprocess
 
-# Repo structure mapping
 repo_map = {
     "quadlet-stacks": {
-        "dir": "/persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks",
+        "flake_dir": "/persist/storage/nix-platform/nix-quadlet-stacks",
+        "target_dir": "/persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks",
         "ns": "hmStacks",
         "var": "stack",
         "config_file": "systems/<host>/stacks-vops.nix",
         "common_options": {"enable", "imageVersion", "port", "adminUser", "grafanaDashboards", "openobserveDashboards"},
-        "has_oidc": True
+        "has_oidc": True,
+        "nix_expr": lambda item: f'''
+          let
+            flake = builtins.getFlake (toString "/persist/storage/nix-platform/nix-quadlet-stacks");
+            pkgs = import flake.inputs.nixpkgs {{ system = "x86_64-linux"; }};
+            hasOpt = flake.homeConfigurations.ci.options.hmStacks ? {item};
+            opts = if hasOpt then flake.homeConfigurations.ci.options.hmStacks.{item} else {{}};
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+          in
+            map (o: {{
+              name = o.name;
+              type = o.type or "unknown";
+              default = if o ? default && o.default ? text then o.default.text else "None";
+              description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
+            }}) docs
+        '''
     },
     "hm-modules": {
-        "dir": "/persist/storage/nix-platform/hm-modules/modules",
+        "flake_dir": "/persist/storage/nix-platform/hm-modules",
+        "target_dir": "/persist/storage/nix-platform/hm-modules/modules",
         "ns": "hmModules",
         "var": "name",
         "config_file": "systems/<host>/home-<user>.nix",
         "common_options": {"enable"},
-        "has_oidc": False
+        "has_oidc": False,
+        "nix_expr": lambda item: f'''
+          let
+            flake = builtins.getFlake (toString "/persist/storage/nix-platform/hm-modules");
+            pkgs = import flake.inputs.nixpkgs {{ system = "x86_64-linux"; }};
+            hasOpt = flake.homeConfigurations.ci.options.hmModules ? {item};
+            opts = if hasOpt then flake.homeConfigurations.ci.options.hmModules.{item} else {{}};
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+          in
+            map (o: {{
+              name = o.name;
+              type = o.type or "unknown";
+              default = if o ? default && o.default ? text then o.default.text else "None";
+              description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
+            }}) docs
+        '''
     },
     "nix-system-modules": {
-        "dir": "/persist/storage/nix-platform/nix-system-modules/modules",
+        "flake_dir": "/persist/storage/nix-platform/nix-system-modules",
+        "target_dir": "/persist/storage/nix-platform/nix-system-modules/modules",
         "ns": "nsModules",
         "var": "name",
         "config_file": "systems/<host>/configuration.nix",
         "common_options": {"enable"},
-        "has_oidc": False
+        "has_oidc": False,
+        "nix_expr": lambda item: f'''
+          let
+            flake = builtins.getFlake (toString "/persist/storage/nix-platform/nix-system-modules");
+            pkgs = flake.nixosConfigurations.ci.pkgs;
+            hasOpt = flake.nixosConfigurations.ci.options.nsModules ? {item};
+            opts = if hasOpt then flake.nixosConfigurations.ci.options.nsModules.{item} else {{}};
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+          in
+            map (o: {{
+              name = o.name;
+              type = o.type or "unknown";
+              default = if o ? default && o.default ? text then o.default.text else "None";
+              description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
+            }}) docs
+        '''
     }
 }
 
-# Alias mapping
 alias_map = {
     "stacks": "quadlet-stacks",
     "hm": "hm-modules",
@@ -47,24 +96,32 @@ def to_snake_case(name):
 
 def clean_type(t):
     t_clean = t.replace("\n", " ")
-    t_clean = re.sub(r'\s+', ' ', t_clean)
-    
+    t_clean = re.sub(r'\s+', ' ', t_clean).strip()
+    t_clean = t_clean.replace("types.", "").replace("lib.types.", "")
     if "submodule" in t_clean:
-        if "listOf" in t_clean:
+        if "listOf" in t_clean or "list of" in t_clean:
             return "listOf submodule"
-        elif "attrsOf" in t_clean:
+        elif "attrsOf" in t_clean or "attribute set of" in t_clean:
             return "attrsOf submodule"
         else:
             return "submodule"
-            
+    if "16 bit unsigned integer" in t_clean or "port" in t_clean:
+        return "port"
+    if t_clean == "absolute path":
+        return "path"
+    if t_clean == "null or absolute path":
+        return "null or path"
+    if t_clean == "string":
+        return "str"
+    if t_clean == "list of string":
+        return "listOf str"
+    if t_clean == "boolean":
+        return "bool"
     t_clean = t_clean.replace("|", "\\|")
     return t_clean
 
-def get_example_val(name, info, item):
-    opt_type = info['type']
-    default_val = info['default']
-    
-    if opt_type == 'path':
+def get_example_val(name, opt_type, default_val, item):
+    if 'path' in opt_type:
         snake = to_snake_case(name)
         return f'config.sops.secrets."{item}/{snake}".path'
         
@@ -78,7 +135,7 @@ def get_example_val(name, info, item):
            default_val.isdigit():
             return default_val
             
-    if opt_type == 'boolean' or opt_type == 'bool':
+    if opt_type in ('boolean', 'bool'):
         return "true"
     elif 'enum' in opt_type:
         enum_match = re.search(r'\[([^\]]+)\]', opt_type)
@@ -86,129 +143,38 @@ def get_example_val(name, info, item):
             vals = [v.strip().strip('"').strip("'") for v in enum_match.group(1).split()]
             return f'"{vals[0]}"' if vals else '"value"'
         return '"value"'
-    elif 'listOf' in opt_type or 'list' in opt_type:
+    elif 'listOf' in opt_type or 'list of' in opt_type:
         return "[ ]"
-    elif 'attrs' in opt_type or opt_type in ('unknown', 'yaml settings'):
+    elif 'attrs' in opt_type or 'attribute' in opt_type or opt_type in ('unknown', 'yaml settings') or 'YAML' in opt_type:
         return "{\n    # settings\n  }"
-    elif 'int' in opt_type or 'port' in opt_type:
-        return "25" if 'int' in opt_type else "8080"
+    elif 'int' in opt_type or 'integer' in opt_type or 'port' in opt_type:
+        return "25" if ('int' in opt_type or 'integer' in opt_type) else "8080"
     else:
         return '"value"'
 
-def find_matching_bracket(s, start_idx, open_char='{', close_char='}'):
-    depth = 0
-    in_str = False
-    str_char = None
-    i = start_idx
-    n = len(s)
-    while i < n:
-        c = s[i]
-        if not in_str:
-            if c == '"':
-                in_str = True
-                str_char = '"'
-            elif s[i:i+2] == "''":
-                in_str = True
-                str_char = "''"
-                i += 1
-            elif c == '#':
-                nl = s.find('\n', i)
-                if nl == -1:
-                    break
-                i = nl
-            elif c == open_char:
-                depth += 1
-            elif c == close_char:
-                depth -= 1
-                if depth == 0:
-                    return i
-        else:
-            if str_char == '"':
-                if c == '\\':
-                    i += 1
-                elif c == '"':
-                    in_str = False
-            elif str_char == "''":
-                if s[i:i+2] == "''":
-                    in_str = False
-                    i += 1
-        i += 1
-    return -1
-
-def format_example_value(name, info, item, indent_level=1):
-    opt_type = info.get('type', '')
-    sub_options = info.get('sub_options', {})
+def format_tree_example(tree, item, indent_level=1):
+    indent = "  " * indent_level
+    lines = []
     
-    if sub_options:
-        indent = "  " * indent_level
-        inner_indent = "  " * (indent_level + 1)
-        sub_indent = "  " * (indent_level + 2)
+    for key, node in sorted(tree.items()):
+        display_key = '"entry-name"' if key in ("<name>", "*") else (f'"{key}"' if ("-" in key or " " in key) else key)
         
-        if "listOf" in opt_type:
-            lines = ["[\n" + inner_indent + "{\n"]
-            for sub_name, sub_info in sorted(sub_options.items()):
-                sub_val = format_example_value(sub_name, sub_info, item, indent_level + 2)
-                if "\n" in sub_val:
-                    sub_val = sub_val.replace("\n", "\n" + sub_indent)
-                lines.append(f"{sub_indent}{sub_name} = {sub_val};\n")
-            lines.append(inner_indent + "}\n" + indent + "]")
-            return "".join(lines)
-            
-        elif "attrsOf" in opt_type:
-            lines = ["{\n" + inner_indent + '"entry-name" = {\n']
-            for sub_name, sub_info in sorted(sub_options.items()):
-                sub_val = format_example_value(sub_name, sub_info, item, indent_level + 2)
-                if "\n" in sub_val:
-                    sub_val = sub_val.replace("\n", "\n" + sub_indent)
-                lines.append(f"{sub_indent}{sub_name} = {sub_val};\n")
-            lines.append(inner_indent + "};\n" + indent + "}")
-            return "".join(lines)
-            
-        else:
-            lines = ["{\n"]
-            for sub_name, sub_info in sorted(sub_options.items()):
-                sub_val = format_example_value(sub_name, sub_info, item, indent_level + 1)
-                if "\n" in sub_val:
-                    sub_val = sub_val.replace("\n", "\n" + inner_indent)
-                lines.append(f"{inner_indent}{sub_name} = {sub_val};\n")
-            lines.append(indent + "}")
-            return "".join(lines)
-            
-    return get_example_val(name, info, item)
-
-def format_table_rows(options_data, display_name, item, prefix="", depth=0):
-    rows = []
-    for opt_name, opt_info in sorted(options_data.items()):
-        desc_clean = opt_info['description'].replace("\n", " ")
-        desc_clean = re.sub(r'\s+', ' ', desc_clean).strip()
-        desc_clean = desc_clean.replace("${stackMeta.displayName}", display_name)
-        desc_clean = desc_clean.replace("${stack}", item)
-        desc_clean = desc_clean.replace("|", "\\|")
-        desc_clean = desc_clean.replace("''", "'")
-        
-        default_clean = opt_info['default'].replace("\n", " ")
-        default_clean = re.sub(r'\s+', ' ', default_clean).strip()
-        default_clean = default_clean.replace("|", "\\|").replace("`", "\\`")
-        cleaned_t = clean_type(opt_info['type'])
-        
-        if depth == 0:
-            opt_display = f"`{opt_name}`"
-            full_path = opt_name
-        else:
-            opt_display = f"`{prefix}.{opt_name}`"
-            full_path = f"{prefix}.{opt_name}"
-            
-        rows.append(f"| {opt_display} | `{cleaned_t}` | `{default_clean}` | {desc_clean} |\n")
-        
-        sub_opts = opt_info.get("sub_options", {})
-        if sub_opts:
-            if "listOf" in opt_info['type'] or "attrsOf" in opt_info['type']:
-                next_prefix = f"{full_path}.*"
+        if node["children"]:
+            lines.append(f"{indent}{display_key} = {{\n")
+            lines.append(format_tree_example(node["children"], item, indent_level + 1))
+            lines.append(f"{indent}}};\n")
+        elif node["opt"]:
+            opt = node["opt"]
+            opt_type = opt.get("type", "")
+            default_val = opt.get("default", "")
+            example_val = get_example_val(key, opt_type, default_val, item)
+            if "\n" in example_val:
+                val_indented = example_val.replace("\n", "\n" + indent)
+                lines.append(f"{indent}{display_key} = {val_indented};\n")
             else:
-                next_prefix = full_path
-            rows.extend(format_table_rows(sub_opts, display_name, item, prefix=next_prefix, depth=depth + 1))
+                lines.append(f"{indent}{display_key} = {example_val};\n")
             
-    return rows
+    return "".join(lines)
 
 def extract_header_comments(content):
     lines = content.split("\n")
@@ -259,141 +225,25 @@ def extract_header_comments(content):
     additional_text = "\n".join(cleaned_additional).strip() if cleaned_additional else None
     return doc_url, additional_text
 
-def parse_options_block(block, common_options=None):
-    if common_options is None:
-        common_options = set()
-        
-    options_data = {}
-    matches = list(re.finditer(r"([a-zA-Z0-9_-]+)\s*=\s*(mkOption\s*\{|mkEnableOption\b)", block))
-    current_pos = 0
-    
-    for m in matches:
-        if m.start() < current_pos:
-            continue
-            
-        opt_name = m.group(1)
-        kind = m.group(2)
-        
-        if "mkEnableOption" in kind:
-            semi = block.find(';', m.end())
-            current_pos = semi + 1 if semi != -1 else m.end()
-            
-            if opt_name in common_options:
-                continue
-                
-            desc_text = "Enable option"
-            enable_call = block[m.start():semi if semi != -1 else m.end()]
-            str_match = re.search(r'["\']([^"\']+)["\']', enable_call)
-            if str_match:
-                desc_text = f"Enable {str_match.group(1)}"
-                
-            options_data[opt_name] = {
-                "type": "boolean",
-                "default": "false",
-                "description": desc_text,
-                "sub_options": {}
-            }
-        else: # mkOption
-            brace = block.find('{', m.start())
-            if brace == -1:
-                current_pos = m.end()
-                continue
-                
-            end_brace = find_matching_bracket(block, brace, '{', '}')
-            if end_brace == -1:
-                current_pos = m.end()
-                continue
-                
-            current_pos = end_brace + 1
-            
-            if opt_name in common_options:
-                continue
-                
-            opt_block = block[brace + 1 : end_brace]
-            
-            sub_opts = {}
-            masked_block = opt_block
-            sub_match = re.search(r"\boptions\s*=\s*\{", opt_block)
-            if sub_match:
-                sub_brace = sub_match.end() - 1
-                sub_end = find_matching_bracket(opt_block, sub_brace, '{', '}')
-                if sub_end != -1:
-                    sub_content = opt_block[sub_brace + 1 : sub_end]
-                    sub_opts = parse_options_block(sub_content, common_options=set())
-                    masked_block = opt_block[:sub_match.start()] + (" " * (sub_end + 1 - sub_match.start())) + opt_block[sub_end + 1:]
-                    
-            type_match = re.search(r"\btype\s*=\s*(.+?);", masked_block, re.DOTALL)
-            if type_match:
-                raw_type = type_match.group(1).strip()
-                if "submodule" in raw_type:
-                    if "listOf" in raw_type:
-                        opt_type = "listOf submodule"
-                    elif "attrsOf" in raw_type:
-                        opt_type = "attrsOf submodule"
-                    else:
-                        opt_type = "submodule"
-                else:
-                    opt_type = raw_type.replace("types.", "").replace("lib.types.", "")
-            elif "inherit" in masked_block and "type" in masked_block:
-                opt_type = "yaml settings"
-            else:
-                opt_type = "unknown"
-                
-            default_match = re.search(r"\bdefault\s*=\s*([^;]+);", masked_block)
-            opt_default = default_match.group(1).strip() if default_match else "None"
-            
-            desc_match_multi = re.search(r"description\s*=\s*''(.*?)''\s*;", masked_block, re.DOTALL)
-            desc_match_single = re.search(r'description\s*=\s*"(.*?)"\s*;', masked_block, re.DOTALL)
-            
-            if desc_match_multi:
-                opt_desc = desc_match_multi.group(1).strip()
-            elif desc_match_single:
-                opt_desc = desc_match_single.group(1).strip()
-            else:
-                opt_desc = ""
-                
-            if opt_desc:
-                opt_desc = opt_desc.replace("\n", " ").strip()
-                opt_desc = re.sub(r'\s+', ' ', opt_desc)
-                
-            options_data[opt_name] = {
-                "type": opt_type,
-                "default": opt_default,
-                "description": opt_desc,
-                "sub_options": sub_opts
-            }
-            
-    return options_data
-
-def parse_options(content, repo_info, item):
-    ns = repo_info["ns"]
-    var = repo_info["var"]
-    
-    start_pos = content.find(f"options.{ns}.${{{var}}} =")
-    if start_pos == -1:
-        start_pos = content.find(f"options.{ns}.{item} =")
-        
-    if start_pos == -1:
-        return {}
-    
-    eq_pos = content.find("=", start_pos)
-    if eq_pos == -1:
-        return {}
-        
-    brace_pos = content.find("{", eq_pos)
-    if brace_pos == -1:
-        return {}
-    
-    end_brace = find_matching_bracket(content, brace_pos, '{', '}')
-    if end_brace == -1:
-        return {}
-        
-    block = content[brace_pos + 1 : end_brace]
-    return parse_options_block(block, common_options=repo_info.get("common_options", set()))
+def eval_module_options(repo_info, item):
+    expr = repo_info["nix_expr"](item)
+    cmd = ["nix", "eval", "--json", "--impure", "--expr", expr]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=repo_info["flake_dir"],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+        return json.loads(proc.stdout)
+    except subprocess.CalledProcessError as e:
+        print(f"Warning: Failed to evaluate options for {item}: {e.stderr.strip()}", file=sys.stderr)
+        return []
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: generate_readmes.py <repo_type> [module_name ...]")
+        print("Usage: generate_readmes_eval.py <repo_type> [module_name ...]")
         print("Supported repo types: quadlet-stacks (stacks), hm-modules (hm), nix-system-modules (ns)")
         sys.exit(1)
         
@@ -401,15 +251,18 @@ def main():
     repo_key = alias_map.get(repo_arg, repo_arg)
     
     if repo_key not in repo_map:
-        print(f"Error: Unsupported repository type '{sys.argv[1]}'.")
-        print("Supported repo types: quadlet-stacks (stacks), hm-modules (hm), nix-system-modules (ns)")
+        print(f"Error: Unsupported repository type '{sys.argv[1]}'.", file=sys.stderr)
+        print("Supported repo types: quadlet-stacks (stacks), hm-modules (hm), nix-system-modules (ns)", file=sys.stderr)
         sys.exit(1)
         
     repo_info = repo_map[repo_key]
-    target_dir = repo_info["dir"]
+    target_dir = repo_info["target_dir"]
+    ns = repo_info["ns"]
+    common_options = repo_info["common_options"]
+    has_oidc_repo = repo_info["has_oidc"]
     
     if not os.path.exists(target_dir):
-        print(f"Error: Target directory '{target_dir}' does not exist.")
+        print(f"Error: Target directory '{target_dir}' does not exist.", file=sys.stderr)
         sys.exit(1)
         
     target_modules = set()
@@ -418,7 +271,7 @@ def main():
             m = m.strip()
             if m:
                 target_modules.add(m)
-    
+                
     for item in sorted(os.listdir(target_dir)):
         if target_modules and item not in target_modules:
             continue
@@ -436,7 +289,7 @@ def main():
             
         # Metadata parsing
         metadata = {}
-        meta_match = re.search(r"(?:stackMeta)\s*=\s*\{([^}]+)\}", content)
+        meta_match = re.search(r"(?:stackMeta|nameMeta)\s*=\s*\{([^}]+)\}", content)
         if meta_match:
             meta_block = meta_match.group(1)
             for key in ["displayName", "group", "description"]:
@@ -446,40 +299,78 @@ def main():
                     
         term = "stack" if repo_key == "quadlet-stacks" else "module"
         term_cap = term.capitalize()
-
         display_name = metadata.get("displayName", item)
         description = metadata.get("description", f"Deploys and configures the {display_name} {term}.")
         
-        # Docs and additional instructions comments
         doc_url, additional_text = extract_header_comments(content)
         if not doc_url:
             doc_url = fallbacks.get(item)
             
-        opts_data = parse_options(content, repo_info, item)
-        has_oidc = repo_info["has_oidc"] and os.path.exists(os.path.join(item_path, "oidc.nix"))
+        has_oidc = has_oidc_repo and os.path.exists(os.path.join(item_path, "oidc.nix"))
         
-        # Extract default port if applicable
-        port_match = re.search(r"port\s*=\s*mkOption\s*\{[^}]+default\s*=\s*\"([^\"]+)\";", content)
+        # Evaluate options via Nix
+        doc_list = eval_module_options(repo_info, item)
+        
+        prefix_to_strip = f"{ns}.{item}."
+        filtered_options = []
+        option_tree = {}
+        
+        for opt in doc_list:
+            raw_name = opt["name"]
+            if raw_name.startswith(prefix_to_strip):
+                opt_name = raw_name[len(prefix_to_strip):]
+            else:
+                opt_name = raw_name
+                
+            # Filter internal / submodule internal options
+            if "._module." in opt_name or opt_name.endswith("._module") or opt_name.startswith("_module."):
+                continue
+                
+            # Filter common root options
+            if opt_name in common_options:
+                continue
+                
+            # Standard OIDC is documented in template and snippet
+            if has_oidc and (opt_name == "oidc" or opt_name.startswith("oidc.")):
+                continue
+                
+            opt_entry = {
+                "name": opt_name,
+                "type": opt.get("type") or "unknown",
+                "default": opt.get("default") or "None",
+                "description": opt.get("description") or ""
+            }
+            filtered_options.append(opt_entry)
+            
+            # Insert into option_tree for snippet generation
+            parts = opt_name.split(".")
+            curr = option_tree
+            for p in parts[:-1]:
+                if p not in curr:
+                    curr[p] = {"opt": None, "children": {}}
+                curr = curr[p]["children"]
+            
+            last_part = parts[-1]
+            if last_part not in curr:
+                curr[last_part] = {"opt": opt_entry, "children": {}}
+            else:
+                curr[last_part]["opt"] = opt_entry
+            
+        # Port check
+        port_match = re.search(r"port\s*=\s*mkOption\s*\{[^}]+default\s*=\s*\"?([^\";]+)\"?;", content)
         default_port = port_match.group(1) if port_match else None
         
-        # Snippet generation
-        ns = repo_info["ns"]
+        # Build Snippet
         snippet = f"{ns}.{item} = {{\n"
         snippet += "  enable = true;\n"
         
         if repo_key == "quadlet-stacks":
-            snippet += "  imageVersion = \"x.y.z\"; # Replace with desired version tag\n"
+            snippet += '  imageVersion = "x.y.z"; # Replace with desired version tag\n'
             if default_port:
                 snippet += f'  port = "{default_port}";\n'
                 
-        for opt_name, opt_info in sorted(opts_data.items()):
-            val = format_example_value(opt_name, opt_info, item, indent_level=1)
-            if "\n" in val and not (val.startswith("[") or val.startswith("{")):
-                val_indented = val.replace("\n", "\n  ")
-                snippet += f"  {opt_name} = {val_indented};\n"
-            else:
-                snippet += f"  {opt_name} = {val};\n"
-                
+        snippet += format_tree_example(option_tree, item, indent_level=1)
+        
         if has_oidc:
             snippet += "  oidc = {\n"
             snippet += "    enable = true;\n"
@@ -489,7 +380,7 @@ def main():
             
         snippet += "};"
         
-        # Generate Markdown
+        # Build Markdown
         md = f"# {display_name} {term_cap}\n\n"
         md += f"{description}\n\n"
         
@@ -503,7 +394,7 @@ def main():
         md += "## Overview\n\n"
         md += f"This {term} is configured using `{ns}.{item}` in your host's configurations.\n"
         if repo_key == "quadlet-stacks":
-            md += f"For common configurations (directories, proxy, dashboard integration), see the [template stack README](../template/README.md).\n\n"
+            md += "For common configurations (directories, proxy, dashboard integration), see the [template stack README](../template/README.md).\n\n"
         else:
             md += "\n"
             
@@ -513,14 +404,27 @@ def main():
         md += f"{snippet}\n"
         md += "```\n\n"
         
-        if opts_data:
+        if filtered_options:
             md += "## Configuration Options\n\n"
             if repo_key == "quadlet-stacks":
                 md += f"The following options are specific to this {term} (in addition to the common options defined in the template):\n\n"
             md += "| Option | Type | Default | Description |\n"
             md += "| :--- | :--- | :--- | :--- |\n"
-            table_rows = format_table_rows(opts_data, display_name, item)
-            md += "".join(table_rows)
+            
+            for opt in filtered_options:
+                cleaned_t = clean_type(opt.get("type") or "unknown")
+                default_clean = (opt.get("default") or "None").replace("\n", " ")
+                default_clean = re.sub(r'\s+', ' ', default_clean).strip().replace("|", "\\|").replace("`", "\\`")
+                desc_clean = (opt.get("description") or "").replace("\n", " ")
+                desc_clean = re.sub(r'\s+', ' ', desc_clean).strip()
+                desc_clean = desc_clean.replace("${stackMeta.displayName}", display_name)
+                desc_clean = desc_clean.replace("${nameMeta.displayName}", display_name)
+                desc_clean = desc_clean.replace("${stack}", item)
+                desc_clean = desc_clean.replace("${name}", item)
+                desc_clean = desc_clean.replace("|", "\\|")
+                desc_clean = desc_clean.replace("''", "'")
+                
+                md += f"| `{opt['name']}` | `{cleaned_t}` | `{default_clean}` | {desc_clean} |\n"
             md += "\n"
             
         if has_oidc:
