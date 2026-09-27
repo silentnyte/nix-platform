@@ -20,11 +20,13 @@ repo_map = {
             pkgs = import flake.inputs.nixpkgs {{ system = "x86_64-linux"; }};
             hasOpt = flake.homeConfigurations.ci.options.hmStacks ? {item};
             opts = if hasOpt then flake.homeConfigurations.ci.options.hmStacks.{item} else {{}};
-            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false)) (pkgs.lib.optionAttrSetToDocList opts) else [];
           in
             map (o: {{
               name = o.name;
               type = o.type or "unknown";
+              readOnly = o.readOnly or false;
+              visible = o.visible or true;
               default = if o ? default && o.default ? text then o.default.text else "None";
               description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
             }}) docs
@@ -44,11 +46,13 @@ repo_map = {
             pkgs = import flake.inputs.nixpkgs {{ system = "x86_64-linux"; }};
             hasOpt = flake.homeConfigurations.ci.options.hmModules ? {item};
             opts = if hasOpt then flake.homeConfigurations.ci.options.hmModules.{item} else {{}};
-            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false)) (pkgs.lib.optionAttrSetToDocList opts) else [];
           in
             map (o: {{
               name = o.name;
               type = o.type or "unknown";
+              readOnly = o.readOnly or false;
+              visible = o.visible or true;
               default = if o ? default && o.default ? text then o.default.text else "None";
               description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
             }}) docs
@@ -68,11 +72,13 @@ repo_map = {
             pkgs = flake.nixosConfigurations.ci.pkgs;
             hasOpt = flake.nixosConfigurations.ci.options.nsModules ? {item};
             opts = if hasOpt then flake.nixosConfigurations.ci.options.nsModules.{item} else {{}};
-            docs = if hasOpt then builtins.filter (o: !(o.internal or false) && (o.visible or true)) (pkgs.lib.optionAttrSetToDocList opts) else [];
+            docs = if hasOpt then builtins.filter (o: !(o.internal or false)) (pkgs.lib.optionAttrSetToDocList opts) else [];
           in
             map (o: {{
               name = o.name;
               type = o.type or "unknown";
+              readOnly = o.readOnly or false;
+              visible = o.visible or true;
               default = if o ? default && o.default ? text then o.default.text else "None";
               description = if builtins.isAttrs (o.description or null) then (o.description.text or "") else (o.description or "");
             }}) docs
@@ -107,22 +113,35 @@ def clean_type(t):
             return "submodule"
     if "16 bit unsigned integer" in t_clean or "port" in t_clean:
         return "port"
-    if t_clean == "absolute path":
-        return "path"
-    if t_clean == "null or absolute path":
-        return "null or path"
-    if t_clean == "string":
-        return "str"
-    if t_clean == "list of string":
-        return "listOf str"
-    if t_clean == "boolean":
-        return "bool"
+    t_clean = t_clean.replace("attribute set of", "attrsOf")
+    t_clean = t_clean.replace("list of", "listOf")
+    t_clean = t_clean.replace("absolute path", "path")
+    t_clean = t_clean.replace("string", "str")
+    t_clean = t_clean.replace("boolean", "bool")
     t_clean = t_clean.replace("|", "\\|")
     return t_clean
 
-def get_example_val(name, opt_type, default_val, item):
-    if 'path' in opt_type:
-        snake = to_snake_case(name)
+def clean_default(d, opt_name, item):
+    if not d or d == "None":
+        return "None"
+    if opt_name == "dashboards":
+        return "*Discovered from enabled stacks*"
+    if "/nix/store" in d:
+        d = re.sub(fr'/nix/store/[a-z0-9]+-[^/\s]+/(?:quadlet-stacks|modules)/{item}/', './', d)
+        d = re.sub(r'/nix/store/[a-z0-9]+-[^/\s]+/(?:quadlet-stacks|modules)/([^/\s]+)/', r'<\1>/', d)
+        d = re.sub(r'/nix/store/[a-z0-9]+-([a-zA-Z0-9_.-]+)', r'<\1>', d)
+    return d
+
+def get_example_val(name, opt_type, default_val, item, parent_name=""):
+    is_secret_path = ('path' in opt_type) and not any(k in opt_type.lower() for k in ['ini', 'yaml', 'json', 'attrs', 'attribute set']) and not ('settings' in name.lower())
+    
+    if is_secret_path:
+        if name == "password" and "admin" in parent_name.lower():
+            snake = "admin_password"
+        elif name == "password" and "db" in parent_name.lower():
+            snake = "db_password"
+        else:
+            snake = to_snake_case(name)
         return f'config.sops.secrets."{item}/{snake}".path'
         
     if "imageVersion" in name or "Version" in name:
@@ -145,14 +164,14 @@ def get_example_val(name, opt_type, default_val, item):
         return '"value"'
     elif 'listOf' in opt_type or 'list of' in opt_type:
         return "[ ]"
-    elif 'attrs' in opt_type or 'attribute' in opt_type or opt_type in ('unknown', 'yaml settings') or 'YAML' in opt_type:
+    elif 'attrs' in opt_type or 'attribute' in opt_type or opt_type in ('unknown', 'yaml settings') or 'YAML' in opt_type or 'ini' in opt_type.lower() or 'settings' in name.lower():
         return "{\n    # settings\n  }"
     elif 'int' in opt_type or 'integer' in opt_type or 'port' in opt_type:
         return "25" if ('int' in opt_type or 'integer' in opt_type) else "8080"
     else:
         return '"value"'
 
-def format_tree_example(tree, item, indent_level=1):
+def format_tree_example(tree, item, indent_level=1, parent_key=""):
     indent = "  " * indent_level
     lines = []
     
@@ -161,13 +180,13 @@ def format_tree_example(tree, item, indent_level=1):
         
         if node["children"]:
             lines.append(f"{indent}{display_key} = {{\n")
-            lines.append(format_tree_example(node["children"], item, indent_level + 1))
+            lines.append(format_tree_example(node["children"], item, indent_level + 1, parent_key=key))
             lines.append(f"{indent}}};\n")
         elif node["opt"]:
             opt = node["opt"]
             opt_type = opt.get("type", "")
             default_val = opt.get("default", "")
-            example_val = get_example_val(key, opt_type, default_val, item)
+            example_val = get_example_val(key, opt_type, default_val, item, parent_name=parent_key)
             if "\n" in example_val:
                 val_indented = example_val.replace("\n", "\n" + indent)
                 lines.append(f"{indent}{display_key} = {val_indented};\n")
@@ -243,7 +262,7 @@ def eval_module_options(repo_info, item):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: generate_readmes_eval.py <repo_type> [module_name ...]")
+        print("Usage: generate_readmes.py <repo_type> [module_name ...]")
         print("Supported repo types: quadlet-stacks (stacks), hm-modules (hm), nix-system-modules (ns)")
         sys.exit(1)
         
@@ -330,6 +349,10 @@ def main():
             if opt_name in common_options:
                 continue
                 
+            # Filter options explicitly marked visible = false
+            if not opt.get("visible", True):
+                continue
+                
             # Standard OIDC is documented in template and snippet
             if has_oidc and (opt_name == "oidc" or opt_name.startswith("oidc.")):
                 continue
@@ -338,12 +361,21 @@ def main():
                 "name": opt_name,
                 "type": opt.get("type") or "unknown",
                 "default": opt.get("default") or "None",
-                "description": opt.get("description") or ""
+                "description": opt.get("description") or "",
+                "readOnly": opt.get("readOnly", False),
+                "visible": opt.get("visible", True)
             }
             filtered_options.append(opt_entry)
             
-            # Insert into option_tree for snippet generation
+            # Exclude from the example snippet:
+            # 1. readOnly options (cannot be configured in stacks-vops.nix / host configuration)
+            # 2. Administrative user records derived from system context (user, adminUser under adminProvisioning)
             parts = opt_name.split(".")
+            is_admin_user_record = (parts[-1] in ("user", "adminUser")) and (len(parts) > 1 and "admin" in parts[-2].lower())
+            if opt.get("readOnly", False) or is_admin_user_record:
+                continue
+            
+            # Insert into option_tree for snippet generation
             curr = option_tree
             for p in parts[:-1]:
                 if p not in curr:
@@ -413,8 +445,18 @@ def main():
             
             for opt in filtered_options:
                 cleaned_t = clean_type(opt.get("type") or "unknown")
-                default_clean = (opt.get("default") or "None").replace("\n", " ")
+                raw_default = opt.get("default") or "None"
+                default_val = clean_default(raw_default, opt.get("name", ""), item)
+                default_clean = default_val.replace("\n", " ")
                 default_clean = re.sub(r'\s+', ' ', default_clean).strip().replace("|", "\\|").replace("`", "\\`")
+                if opt.get("readOnly", False):
+                    if default_clean and default_clean != "None":
+                        default_clean += " *(read-only)*"
+                    else:
+                        default_clean = "*(read-only)*"
+                        
+                default_display = default_clean if default_clean.startswith("*") else f"`{default_clean}`"
+                
                 desc_clean = (opt.get("description") or "").replace("\n", " ")
                 desc_clean = re.sub(r'\s+', ' ', desc_clean).strip()
                 desc_clean = desc_clean.replace("${stackMeta.displayName}", display_name)
@@ -424,7 +466,7 @@ def main():
                 desc_clean = desc_clean.replace("|", "\\|")
                 desc_clean = desc_clean.replace("''", "'")
                 
-                md += f"| `{opt['name']}` | `{cleaned_t}` | `{default_clean}` | {desc_clean} |\n"
+                md += f"| `{opt['name']}` | `{cleaned_t}` | {default_display} | {desc_clean} |\n"
             md += "\n"
             
         if has_oidc:
