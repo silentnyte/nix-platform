@@ -33,6 +33,10 @@ Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the ext
    - If OIDC is needed, create `oidc.nix` using `quadlet-stacks/template/oidc.nix` and import it in `default.nix`
    - **No 'File' Suffix**: Do NOT append `File` to the end of secret option names (e.g. use `password`, not `passwordFile`)
    - **Template Compliance**: OIDC groups must use the `groups = { admin = ...; user = ...; }` structure. Admin users must be referenced from `cfg.adminUser` (provided by `systemInfo.adminUser`)
+   - **Permissions & Namespaces**: Follow [container-permissions.md](../rules/container-permissions.md):
+     - Default rootless (`userns` unset) for containers running as root internally (Traefik, Home Assistant, Gatus, Ntfy, S6-overlay/Jellyfin).
+     - Set `userns = "keep-id";` AND `user = "1000:100";` for non-root application images (Prometheus, Grafana, Loki, n8n, etc.). Never set `keep-id` without `user = "1000:100"`.
+     - Pods with `userns = "keep-id"` containing database or cache daemons (Postgres, Valkey, Redis) must use `:rw,U` on persistent data volumes (e.g. `"${dataDir}/db:/var/lib/postgresql:rw,U"`).
 
 4. **Generate `README.md`**: NEVER manually create or edit `README.md`. Always use the `/nix-platform-documenter` skill:
    ```bash
