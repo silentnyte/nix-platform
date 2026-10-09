@@ -122,6 +122,8 @@ def clean_type(t):
     return t_clean
 
 def clean_default(d, opt_name, item):
+    if "version" in opt_name.lower():
+        return "-"
     if not d or d == "None":
         return "None"
     if opt_name == "dashboards":
@@ -144,8 +146,8 @@ def get_example_val(name, opt_type, default_val, item, parent_name=""):
             snake = to_snake_case(name)
         return f'config.sops.secrets."{item}/{snake}".path'
         
-    if "imageVersion" in name or "Version" in name:
-        return '"alpine3.23"'
+    if "version" in name.lower():
+        return '"x.y.z"'
         
     if default_val not in ("None", "null", ""):
         if (default_val.startswith('"') and default_val.endswith('"')) or \
@@ -186,12 +188,15 @@ def format_tree_example(tree, item, indent_level=1, parent_key=""):
             opt = node["opt"]
             opt_type = opt.get("type", "")
             default_val = opt.get("default", "")
-            example_val = get_example_val(key, opt_type, default_val, item, parent_name=parent_key)
-            if "\n" in example_val:
-                val_indented = example_val.replace("\n", "\n" + indent)
-                lines.append(f"{indent}{display_key} = {val_indented};\n")
+            if "version" in key.lower():
+                lines.append(f'{indent}{display_key} = "x.y.z"; # Replace with desired version tag\n')
             else:
-                lines.append(f"{indent}{display_key} = {example_val};\n")
+                example_val = get_example_val(key, opt_type, default_val, item, parent_name=parent_key)
+                if "\n" in example_val:
+                    val_indented = example_val.replace("\n", "\n" + indent)
+                    lines.append(f"{indent}{display_key} = {val_indented};\n")
+                else:
+                    lines.append(f"{indent}{display_key} = {example_val};\n")
             
     return "".join(lines)
 
@@ -450,12 +455,12 @@ def main():
                 default_clean = default_val.replace("\n", " ")
                 default_clean = re.sub(r'\s+', ' ', default_clean).strip().replace("|", "\\|").replace("`", "\\`")
                 if opt.get("readOnly", False):
-                    if default_clean and default_clean != "None":
+                    if default_clean and default_clean not in ("None", "-"):
                         default_clean += " *(read-only)*"
                     else:
                         default_clean = "*(read-only)*"
                         
-                default_display = default_clean if default_clean.startswith("*") else f"`{default_clean}`"
+                default_display = default_clean if (default_clean.startswith("*") or default_clean == "-") else f"`{default_clean}`"
                 
                 desc_clean = (opt.get("description") or "").replace("\n", " ")
                 desc_clean = re.sub(r'\s+', ' ', desc_clean).strip()
