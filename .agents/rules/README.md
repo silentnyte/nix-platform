@@ -15,3 +15,4 @@ This directory contains rules for the Antigravity agent to follow when working o
 | [Agent Planning](planning.md)           | Streamlined Workflow  | Do not create planning artifacts (`implementation_plan.md`, `task.md`, `walkthrough.md`). Execute directly.                                            |
 | [Container Permissions](container-permissions.md) | File Ownership       | Follow the 4 container permission archetypes. Never use `keep-id` without `user = "1000:100"`. Always use `:rw,U` for DBs in `keep-id` pods.           |
 | [Documentation](documentation.md)       | Automated Docs        | Never manually edit module or stack `README.md` files. Always use `/nix-platform-documenter`.                                                                   |
+| [Privacy & Sensitive Data](privacy-leak-prevention.md) | Data Protection | Never add `example`, `example-user`, or private IPs to any repo except `nix-private`. Avoid redundant `git status` probing. |
