@@ -104,6 +104,7 @@ Use the canonical template from `AI_CONTEXT.md`. Key rules:
 - Use `stack-files` for generated/static config file copying (replaces all manual `ExecStartPre` copy scripts)
 - Pass secrets via `stack-secrets` (native Podman secrets) rather than `containerConfig.environmentFiles`
 - Declare `settingsFile` options with `type = <fmt>.type` and `apply = <fmt>.generate "filename"` so the value is a Nix attrset that auto-serializes
+- Always register the new stack in `quadlet-stacks/default.nix` `imports = [ ... ]` list (both `./<name>` and any `./<name>/<name>-ext.nix`)
 
 ---
 
@@ -153,18 +154,18 @@ The upstream nps system reads file contents at startup and injects them as env v
 **Pattern A — file mount via `stack-secrets`** (preferred; app reads the secret directly from a file):
 ```nix
 stack-secrets = {
-  "my_secret" = { source = cfg.mySecretFile; };
+  "my_secret" = { source = cfg.mySecret; };
   # → mounted at /run/secrets/my_secret inside the container
 };
 ```
-The `source` value is a `lib.types.path` option populated in `stacks-<user>.nix` via `config.sops.secrets."...".path`.
+The `source` value is a `lib.types.path` option populated in `stacks-<user>.nix` via `config.sops.secrets."...".path`. Note: Never append `File` to secret option names (use `cfg.mySecret`, not `cfg.mySecretFile`).
 
 **Pattern B — env var via `stack-secrets`** (when the app needs the secret injected as an env var):
 ```nix
 # In default.nix (inside the container block)
 stack-secrets = {
   "my_secret" = {
-    source = cfg.mySecretFile;
+    source = cfg.mySecret;
     type   = "env";
     target = "MY_VAR";
   };
@@ -173,7 +174,7 @@ stack-secrets = {
 
 **Pattern C — `_FILE` convention** (when the app supports reading a path from a `*_FILE` env var):
 ```nix
-containerConfig.volumes = [ "${cfg.mySecretFile}:/run/secrets/my_secret:ro" ];
+containerConfig.volumes = [ "${cfg.mySecret}:/run/secrets/my_secret:ro" ];
 containerConfig.environments.MY_VAR_FILE = "/run/secrets/my_secret";
 ```
 
@@ -220,5 +221,6 @@ Before declaring a migration complete:
 - [ ] No auto-injected defaults copied from upstream (see §3)
 - [ ] No hardcoded domain strings — all URLs derived from `appCfg.traefik-ext.url`
 - [ ] OIDC extracted into separate `oidc.nix` if applicable
+- [ ] Stack registered in `quadlet-stacks/default.nix` explicit `imports` list
 - [ ] `git add` run before `nix-eval-validator`
 - [ ] `nix-eval-validator` skill passes

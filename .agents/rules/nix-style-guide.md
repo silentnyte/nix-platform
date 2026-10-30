@@ -77,6 +77,13 @@ All modules must follow this top-to-bottom order:
 4. `options.*` block
 5. `config = mkIf cfg.enable { … };` block
 
+## Static Imports in Leaf Roots
+
+The root `default.nix` in each leaf repository (`nix-system-modules/modules/default.nix`, `hm-modules/modules/default.nix`, `nix-quadlet-stacks/quadlet-stacks/default.nix`) uses an explicit, static `imports = [ ... ]` list.
+- Keep module and stack import lists sorted alphabetically.
+- Never use dynamic directory walkers or `builtins.readDir` to auto-discover imports.
+- When creating, renaming, or deleting a module or stack, always update the corresponding root `default.nix`.
+
 ## Options
 
 Every option must have a `description` string. `mkEnableOption` already provides one.

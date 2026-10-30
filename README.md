@@ -1,78 +1,93 @@
 # nix-platform
 
-The parent repository and modular hub for a multi-repo NixOS configuration system. This repository ties together the entire platform, managing sub-repositories as Git submodules and documenting how they coordinate to deploy a secure, declarative infrastructure.
+The umbrella workspace and declarative platform hub for a multi-repository NixOS configuration system. This repository manages the sub-repositories, coordinates deployment targets, and enforces architectural boundaries across system, user, container, and private data layers.
 
 ---
 
-## The System Architecture
+## System Architecture
 
-The configuration is divided into **five distinct layers** to enforce separation of concerns, clean boundaries, and repository isolation:
+The platform is structured into **five isolated layers** to enforce separation of concerns, least-privilege security boundaries, and modular reuse:
 
 ```mermaid
 graph TD
-    nix_platform["nix-platform (Parent Hub Repo)"]
+    nix_platform["nix-platform (Umbrella Workspace)"]
     nix_system_config["nix-system-config (Target Deployments)"]
-    nix_system_modules["nix-system-modules (System NixOS Modules)"]
-    hm_modules["hm-modules (User Home Manager Modules)"]
+    nix_system_modules["nix-system-modules (NixOS Modules)"]
+    hm_modules["hm-modules (Home Manager Modules)"]
     nix_quadlet_stacks["nix-quadlet-stacks (Container Stacks)"]
+    nix_private["nix-private (Private Data Layer)"]
 
-    nix_platform -->|Submodule| nix_system_config
-    nix_platform -->|Submodule| nix_system_modules
-    nix_platform -->|Submodule| hm_modules
-    nix_platform -->|Submodule| nix_quadlet_stacks
+    nix_platform --> nix_system_config
+    nix_platform --> nix_system_modules
+    nix_platform --> hm_modules
+    nix_platform --> nix_quadlet_stacks
+    nix_platform --> nix_private
 
-    nix_system_config -->|Imports system settings| nix_system_modules
+    nix_system_config -->|Imports system services| nix_system_modules
     nix_system_config -->|Imports user environments| hm_modules
-    nix_system_config -->|Pins & imports container stacks| nix_quadlet_stacks
+    nix_system_config -->|Pins & imports rootless containers| nix_quadlet_stacks
+    nix_system_config -->|Imports host registry & user accounts| nix_private
 ```
 
 ---
 
-## Sub-Repository Roles
+## Repository Roles & Documentation
 
-| Repository | Role | Purpose |
-| :--- | :--- | :--- |
-| [nix-system-config](nix-system-config/README.md) | **Target Deployments** | Defines actual host configurations (`m1s`, `nixos-pveVM`, `vps`), maps users, and binds sops secrets to target options. |
-| [nix-system-modules](nix-system-modules/README.md) | **System NixOS Modules** | Custom host-level services (rootless Podman/Docker base packages, Prometheus node exporter, VS Code server services). |
-| [hm-modules](hm-modules/README.md) | **User HM Modules** | User environment modules (shell aliases, git options, VS Code user settings, custom Neovim configuration). |
-| [nix-quadlet-stacks](nix-quadlet-stacks/README.md) | **Container Stacks** | Rootless Podman Quadlet configurations (34 services like Immich, Vaultwarden, Authelia) managed as Home Manager options. |
+Each repository maintains its own scope and explicit documentation. Refer to individual READMEs for detailed configuration specs:
 
----
-
-## Dependency & Configuration Flow
-
-1. **System & User Baselines**: `nix-system-config` defines machines. Each machine imports host-level configurations from `nix-system-modules` (e.g. `nsPodman` to setup host packages) and registers shared Home Manager configurations from `hm-modules` (e.g. `hmNeoVim` or `hmShells`).
-2. **Container Injection**: Stacks in `nix-quadlet-stacks` are imported as a Home Manager option suite (`hmStacks`). They are configured and enabled exclusively within `stacks-<user>.nix` files inside the `nix-system-config` host folders.
-3. **Secret Safe Boundary**: No secret strings or decryption keys reside inside the modules or container stack repositories. The target deployment repository (`nix-system-config`) decrypts YAML secrets via sops-nix at runtime and passes the resulting path options (e.g. `config.sops.secrets.jwt.path`) down to the stacks.
+| Repository | Namespace | Role & Scope | Primary Documentation |
+| :--- | :--- | :--- | :--- |
+| **[nix-system-config](nix-system-config/README.md)** | `—` (Hub) | Central deployment hub, machine profiles (`m1s`, `nixos-pveVM`, `vps`, `wsl`), Sops secret bindings, and network topology. | [Hub README](nix-system-config/README.md) |
+| **[nix-system-modules](nix-system-modules/README.md)** | `nsModules.*` | Reusable host-level NixOS modules (Podman host setup, Tailscale, persistence, Node Exporter, CrowdSec bouncer). | [System Modules README](nix-system-modules/README.md) |
+| **[hm-modules](hm-modules/README.md)** | `hmModules.*` | Reusable Home Manager user environment modules (shell configuration, Neovim via NVF, Git, user-level Podman). | [HM Modules README](hm-modules/README.md) |
+| **[nix-quadlet-stacks](nix-quadlet-stacks/README.md)** | `hmStacks.*` | Declarative rootless Podman Quadlet container stacks managed via Home Manager (over 30 services, Traefik ingress, OIDC). | [Quadlet Stacks README](nix-quadlet-stacks/README.md) |
+| **`nix-private`** | `—` (Private) | Air-gapped private registry for host topologies, user accounts, and SOPS encryption keys. Excluded from public commits. | [Privacy Guidelines](.agents/rules/privacy-leak-prevention.md) |
 
 ---
 
-## End-to-End Usage & Deployment Workflow
+## System Nodes & Topologies
 
-### 1. Adding or Modifying a Stack/Module
-If you want to add a container stack (e.g. `my-app`):
-- Create the module inside [nix-quadlet-stacks/quadlet-stacks/my-app](nix-quadlet-stacks/quadlet-stacks) using the template in `template/`.
-- Commit the changes inside the leaf `nix-quadlet-stacks` repository first.
-- Update the locked flake inputs in the hub's configuration:
-  ```bash
-  nix flake update nix-quadlet-stacks --flake /persist/storage/nix-platform/nix-system-config
-  ```
+| Host | Architecture | Primary Role | Core Services |
+| :--- | :--- | :--- | :--- |
+| **`m1s`** | `aarch64-linux` | Identity, DNS, and primary data storage | Blocky DNS, Authelia SSO, LLDAP, Forgejo, Ntfy, Home Assistant |
+| **`nixos-pveVM`** | `x86_64-linux` | Telemetry aggregation, media streaming & backups | Prometheus, Loki, OpenObserve, Grafana, Gatus, Homepage, Jellyfin |
+| **`vps`** | `x86_64-linux` | Public edge ingress & VPN coordination | Traefik reverse proxy, Headscale control plane, CrowdSec |
+| **`wsl`** | `x86_64-linux` | Development and deployment workstation | Nix build harness, development shells, administration tooling |
 
-### 2. Enabling Stacks on a Host
-- Open [nix-system-config/systems/<hostname>/stacks-vops.nix](nix-system-config/systems) and declare your configurations:
-  ```nix
-  hmStacks.my-app = {
-    enable = true;
-    imageVersion = "1.2.3";
-    secret = config.sops.secrets."my-app/secret_token".path;
-  };
-  ```
+For host configuration specifics and networking flow diagrams, see [nix-system-config/README.md](nix-system-config/README.md).
 
-### 3. Deploying System Configurations
-- SSH into the target host.
-- Navigate to the `nix-system-config` folder.
-- Execute the rebuild command:
-  ```bash
-  nixos-rebuild switch --flake .#<hostname>
-  ```
-  *(e.g., `nixos-rebuild switch --flake .#nixos-pveVM` or `nixos-rebuild switch --flake .#m1s`)*
+---
+
+## Workflow & Deployment
+
+### 1. Leaf Repositories & Flake Locks
+Leaf repositories are peers and never import one another. After modifying a leaf repository:
+1. Commit the change within the leaf repository.
+2. Update the corresponding flake input in `nix-system-config`:
+   ```fish
+   nix flake update <leaf-repo-name> --flake /persist/storage/nix-platform/nix-system-config
+   ```
+For complete dependency management rules, see [.agents/rules/flake-integrity.md](.agents/rules/flake-integrity.md).
+
+### 2. Deployment
+System deployments are executed from the workstation or target hosts using `nh` or `nixos-rebuild`:
+```fish
+# Deploy to local or target host
+nh os switch /persist/storage/nix-platform/nix-system-config --target <hostname>
+
+# Or using nixos-rebuild directly:
+nixos-rebuild switch --flake /persist/storage/nix-platform/nix-system-config#<hostname>
+```
+
+---
+
+## Architecture Reviews & AI Agent Guidelines
+
+- **Architecture & Security Audits**:
+  - [00-summary.md](_review-2026-10-29/00-summary.md) — Comprehensive executive summary and ranked ROI roadmap.
+  - [01-architecture.md](_review-2026-10-29/01-architecture.md) — Multi-repo flake graph, evaluation performance, and module isolation.
+  - [02-security.md](_review-2026-10-29/02-security.md) — Edge compromise threat modeling, secret isolation, and container sandboxing.
+  - [03-simplification.md](_review-2026-10-29/03-simplification.md) — Over-engineering analysis and dead code pruning.
+- **Agent Rules & Development Guidelines**:
+  - [.agents/rules/README.md](.agents/rules/README.md) — Master index of workspace rules (Nix style, container permissions, Sops secrets, privacy).
+  - [.agents/rules/documentation.md](.agents/rules/documentation.md) — Automated documentation generation policy (`/nix-platform-documenter`).

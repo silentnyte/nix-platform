@@ -44,11 +44,11 @@ For changes that affect the hub or after updating a flake input, run a dry build
 **Crucial Note**: Nix evaluation is lazy. If you created a new module or stack, you **must enable it** in the appropriate configuration file in `nix-system-config` (e.g., `stacks-<user>.nix` or `configuration.nix`) before running the dry build. Otherwise, its `config` block will not be evaluated and errors will be missed.
 
 ```bash
-# Replace nixos-pveVM with the target hostname from systems-config.nix
+# Dry-build evaluation for a target host:
 nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-system-config#nixos-pveVM
 ```
 
-Available hostnames: `nixos-pveVM`, `nixos-vps`, `nixos-arm`
+Available hostnames: `m1s`, `nixos-pveVM`, `vps`, `wsl`
 
 ### 4. Order of Operations
 

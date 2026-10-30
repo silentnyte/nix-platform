@@ -141,7 +141,7 @@ in {
 - Use `with lib; let ... in { ... }` for readability in modules
 - All options must have a `description`
 - `enable` must use `mkEnableOption` (defaults to `false` implicitly)
-- Do not manually register the module in `default.nix` — `lib.myLib.readSubdirs` handles discovery automatically
+- Always register the new module in `modules/default.nix` in the corresponding repo — `readSubdirs` dynamic discovery has been removed in favor of explicit static imports
 - Do **not** add `virtualisation.quadlet.*` to NixOS modules — those belong in `nix-quadlet-stacks`
 - Drop upstream UI-specific options (e.g. Hyprland, GNOME, Stylix theming) that don't apply to the local server-focused setup
 
@@ -186,7 +186,7 @@ nix flake update nix-system-modules --flake /persist/storage/nix-platform/nix-sy
 
 **HM module** — in `nix-system-config/systems/<host>/home-<user>.nix`:
 ```nix
-hmModules = lib.myLib.enableModules [ "hm<Name>" ];
+hmModules.hm<Name>.enable = true;
 ```
 
 **NixOS module** — in `nix-system-config/systems/<host>/configuration.nix`:
@@ -216,6 +216,6 @@ Before declaring a migration complete:
 - [ ] All options have a `description`
 - [ ] Skipped desktop/GUI-only options (Hyprland, GNOME, Stylix)
 - [ ] No `virtualisation.quadlet.*` in NixOS modules
-- [ ] Module NOT manually registered in `default.nix` — `lib.myLib.readSubdirs` handles it automatically
+- [ ] Module registered in `modules/default.nix` explicit `imports = [ ... ]` list
 - [ ] `git add` run before `nix-eval-validator`
 - [ ] `nix-eval-validator` skill passes

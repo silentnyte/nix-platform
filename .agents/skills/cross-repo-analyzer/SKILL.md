@@ -1,13 +1,13 @@
 ---
 name: cross-repo-analyzer
-description: Scans all 4 repositories for variable definitions and usages.
+description: Scans all 5 repositories for variable definitions and usages.
 ---
 
 # cross-repo-analyzer
 
 ## Capability
 
-Performs multi-repository scans across the four Nix configuration repos to resolve dependencies, find option definitions, trace secret references, and detect breaking changes before proposing edits.
+Performs multi-repository scans across the five Nix platform repos to resolve dependencies, find option definitions, trace secret references, and detect breaking changes before proposing edits.
 
 ## Repositories
 
@@ -16,6 +16,7 @@ Performs multi-repository scans across the four Nix configuration repos to resol
 /persist/storage/nix-platform/nix-quadlet-stacks
 /persist/storage/nix-platform/nix-system-config
 /persist/storage/nix-platform/nix-system-modules
+/persist/storage/nix-platform/nix-private (read-only schema inspection; never echo secret values or private identities)
 ```
 
 ## Instructions
