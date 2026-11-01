@@ -20,7 +20,8 @@ This workflow describes how to create a new custom Home Manager module within th
    Style rules:
    - Use `with lib; let ... in { ... }` for readability
    - All options must have a `description`
-   - The `enable` option must default to `false` (implicit in `mkEnableOption`)
+   - The `enable` option must have a meaningful description (e.g. `enable = mkEnableOption "Clear description of feature";`), not just the module name
+   - Use `# > [!NOTE]` style alerts in header comments for module status notes
 
 4. **Generate README**: NEVER manually create or edit `README.md`. Always use the `/nix-platform-documenter` skill:
    ```bash

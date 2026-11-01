@@ -216,19 +216,50 @@ def extract_header_comments(content):
         comment_lines.pop()
         
     doc_url = None
+    notes = []
     additional_lines = []
     
-    for line in comment_lines:
+    i = 0
+    while i < len(comment_lines):
+        line = comment_lines[i]
         if not line:
             additional_lines.append("")
+            i += 1
             continue
             
         m = re.match(r"#\s*Stack docs:\s*<([^>]+)>", line, re.IGNORECASE)
         if m:
             doc_url = m.group(1)
-        else:
-            stripped = re.sub(r"^#\s?", "", line)
-            additional_lines.append(stripped)
+            i += 1
+            continue
+
+        # Check for explicit markdown callout like "# > [!NOTE]"
+        m_callout = re.match(r"#\s*(>\s*\[!(?:NOTE|WARNING|IMPORTANT|TIP|CAUTION)\].*)", line, re.IGNORECASE)
+        if m_callout:
+            callout_block = [m_callout.group(1)]
+            i += 1
+            while i < len(comment_lines) and re.match(r"#\s*>\s*", comment_lines[i]):
+                callout_block.append(re.sub(r"^#\s*", "", comment_lines[i]))
+                i += 1
+            notes.append("\n".join(callout_block))
+            continue
+
+        # Check for legacy "# NOTE: text"
+        m_note = re.match(r"#\s*NOTE:\s*(.*)", line, re.IGNORECASE)
+        if m_note:
+            notes.append(f"> [!NOTE]\n> {m_note.group(1).strip()}")
+            i += 1
+            continue
+
+        stripped = re.sub(r"^#\s?", "", line)
+        stripped_trim = stripped.strip()
+        # Filter out stray file path comments (e.g. hm-modules/modules/... or path/to/file.nix)
+        if re.match(r"^[\w\-./<>]+\.nix$", stripped_trim) or re.match(r"^(?:nix-system-modules|hm-modules|nix-quadlet-stacks)/", stripped_trim):
+            i += 1
+            continue
+
+        additional_lines.append(stripped)
+        i += 1
             
     cleaned_additional = []
     prev_empty = False
@@ -247,7 +278,7 @@ def extract_header_comments(content):
         cleaned_additional.pop()
         
     additional_text = "\n".join(cleaned_additional).strip() if cleaned_additional else None
-    return doc_url, additional_text
+    return doc_url, notes, additional_text
 
 def eval_module_options(repo_info, item):
     expr = repo_info["nix_expr"](item)
@@ -324,9 +355,9 @@ def main():
         term = "stack" if repo_key == "quadlet-stacks" else "module"
         term_cap = term.capitalize()
         display_name = metadata.get("displayName", item)
-        description = metadata.get("description", f"Deploys and configures the {display_name} {term}.")
+        description = metadata.get("description")
         
-        doc_url, additional_text = extract_header_comments(content)
+        doc_url, notes, additional_text = extract_header_comments(content)
         if not doc_url:
             doc_url = fallbacks.get(item)
             
@@ -334,6 +365,34 @@ def main():
         
         # Evaluate options via Nix
         doc_list = eval_module_options(repo_info, item)
+
+        if not description:
+            en_opt = next((o for o in doc_list if o["name"] == f"{ns}.{item}.enable"), None)
+            if en_opt and en_opt.get("description"):
+                en_desc = en_opt["description"].strip()
+                m = re.match(r"^Whether to enable\s+(.*?)\.?$", en_desc, re.IGNORECASE)
+                if m:
+                    extracted = m.group(1).strip()
+                    cleaned = extracted.lower().rstrip(".")
+                    clean_alpha = re.sub(r'[^a-z0-9]', '', cleaned)
+                    norm_item = re.sub(r'^(?:hm|ns)', '', item, flags=re.IGNORECASE).lower()
+                    norm_alpha = re.sub(r'[^a-z0-9]', '', norm_item)
+                    trivial_names = {
+                        re.sub(r'[^a-z0-9]', '', item.lower()),
+                        norm_alpha,
+                        f"nixos{norm_alpha}",
+                        f"{norm_alpha}module",
+                        f"{norm_alpha}stack",
+                    }
+                    is_trivial = (
+                        clean_alpha in trivial_names
+                        or cleaned in (
+                            "<short description of feature>",
+                            "<short description of system feature>",
+                        )
+                    )
+                    if not is_trivial:
+                        description = extracted if extracted.endswith(".") else f"{extracted}."
         
         prefix_to_strip = f"{ns}.{item}."
         filtered_options = []
@@ -419,8 +478,13 @@ def main():
         
         # Build Markdown
         md = f"# {display_name} {term_cap}\n\n"
-        md += f"{description}\n\n"
+        if description:
+            md += f"{description}\n\n"
         
+        if notes:
+            for note in notes:
+                md += f"{note}\n\n"
+            
         if doc_url:
             md += f"**Official Documentation & Config Instructions**: <{doc_url}>\n\n"
             
@@ -428,15 +492,8 @@ def main():
             md += "## Additional Instructions & Links\n\n"
             md += f"{additional_text}\n\n"
             
-        md += "## Overview\n\n"
-        md += f"This {term} is configured using `{ns}.{item}` in your host's configurations.\n"
-        if repo_key == "quadlet-stacks":
-            md += "For common configurations (directories, proxy, dashboard integration), see the [template stack README](../template/README.md).\n\n"
-        else:
-            md += "\n"
-            
-        md += f"## Example Hub-Side Configuration (`{repo_info['config_file']}`)\n\n"
-        md += f"Add the following code snippet to your machine's configuration to enable and configure the {term}:\n\n"
+        md += "## Example Configuration\n\n"
+        md += f"*File: `{repo_info['config_file']}`*\n\n"
         md += "```nix\n"
         md += f"{snippet}\n"
         md += "```\n\n"
@@ -444,7 +501,7 @@ def main():
         if filtered_options:
             md += "## Configuration Options\n\n"
             if repo_key == "quadlet-stacks":
-                md += f"The following options are specific to this {term} (in addition to the common options defined in the template):\n\n"
+                md += "> Common stack options (storage paths, proxy, metrics) are documented in the [template stack README](../template/README.md).\n\n"
             md += "| Option | Type | Default | Description |\n"
             md += "| :--- | :--- | :--- | :--- |\n"
             
@@ -473,6 +530,9 @@ def main():
                 
                 md += f"| `{opt['name']}` | `{cleaned_t}` | {default_display} | {desc_clean} |\n"
             md += "\n"
+        elif repo_key == "quadlet-stacks":
+            md += "## Configuration Options\n\n"
+            md += "> Common stack options (storage paths, proxy, metrics) are documented in the [template stack README](../template/README.md).\n\n"
             
         if has_oidc:
             md += "## OIDC SSO Integration\n\n"

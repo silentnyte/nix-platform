@@ -86,6 +86,8 @@ The root `default.nix` in each leaf repository (`nix-system-modules/modules/defa
 
 ## Options
 
-Every option must have a `description` string. `mkEnableOption` already provides one.
-Secret paths must use `types.path`, not `types.str`.
-Use fully qualified names like `lib.types.path` in **documentation or text descriptions** to avoid ambiguity, but use the unqualified shorthand (`types.path`) within the code blocks of a `with lib;` module.
+- Every option must have a `description` string.
+- **Enable Option Descriptions**: In `hm-modules` and `nix-system-modules`, `enable = mkEnableOption "<description>";` must provide a meaningful, informative description of what the module does (e.g., `mkEnableOption "Git version control system and user configuration"`). Never use just the module name (e.g., `mkEnableOption "Git"`). The automated documentation generator uses this description directly in module README overviews.
+- **Header Callouts**: Use GitHub Flavored Markdown alerts in file header comments for module status or warnings (e.g., `# > [!NOTE]\n# > Unused module`).
+- **Secret Paths**: Secret paths must use `types.path`, not `types.str`.
+- Use fully qualified names like `lib.types.path` in **documentation or text descriptions** to avoid ambiguity, but use the unqualified shorthand (`types.path`) within the code blocks of a `with lib;` module.
