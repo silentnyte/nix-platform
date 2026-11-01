@@ -38,7 +38,7 @@ This workflow describes how to create a new custom Home Manager module within th
 
 8. **Enable the module** in the relevant `home-<user>.nix` inside `nix-system-config`:
    ```nix
-   hmModules = lib.myLib.enableModules [ "hm<Name>" ];
+   hmModules.hm<Name>.enable = true;
    ```
 
 9. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.
