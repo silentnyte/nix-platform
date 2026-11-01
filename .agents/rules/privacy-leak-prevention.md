@@ -21,10 +21,11 @@ All code, configurations, documentation defaults, and examples across all reposi
 ## Rules
 
 1. **Private Domain and Identity Isolation**:
-   - **Never** add or commit `example` (e.g. `example.com`), `example-user` (or `example-user`), or real private host IP addresses (`10.42.*`, `100.64.*`, `198.46.*`) into any repository other than `nix-private`.
+   - **Never** add or commit `example` (e.g. `example.com`), `example-user` (or `example-user`), or real private host IP addresses (`10.42.*`, `100.64.*`, `198.46.*`, `192.168.*`) into any repository other than `nix-private`.
    - All host IPs, domains, and user identifiers must be referenced dynamically via `systemInfo` or `systemsConfig` (e.g., `systemInfo.domain`, `systemInfo.tsIP`, `systemsConfig.<host>.tsIP`).
    - If a placeholder or fallback value is required for generic modules, tests, or documentation, always use RFC standard examples:
-     - Domains: `example.com`
-     - IP Addresses: `192.0.2.1` / `198.51.100.1` (RFC 5737 documentation ranges)
+     - Domains: `example.com` (RFC 2606)
+     - IPv4 Addresses: `192.0.2.0/24` (e.g. `192.0.2.1`, RFC 5737)
+     - IPv6 Addresses: `2001:db8::/32` (e.g. `2001:db8::1`, RFC 3849)
      - Users: `admin` or generic identifiers.
 
