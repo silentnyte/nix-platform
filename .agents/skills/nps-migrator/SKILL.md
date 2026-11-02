@@ -25,7 +25,7 @@ Before starting a migration:
 
 1. Read `nix-quadlet-stacks/AI_CONTEXT.md` for the full local pattern reference (templates, extension system, key rules).
 2. Run the `nix-eval-validator` skill after creating files to catch Nix evaluation errors early.
-3. Use the `/create-stack` workflow instead of this skill when starting a **new** stack from scratch with no upstream reference.
+3. Use the `/create-stack` skill instead of this skill when starting a **new** stack from scratch with no upstream reference.
 
 ---
 
