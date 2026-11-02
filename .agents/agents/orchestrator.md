@@ -8,10 +8,10 @@ Ensure that any feature enabled in `nix-system-config` has its corresponding mod
 
 ## Managed Inputs (from nix-system-config/flake.nix):
 This agent coordinates and manages the following flake inputs:
-- `nixpkgs`: `github:NixOS/nixpkgs/nixos-25.11` (Stable)
+- `nixpkgs`: `github:NixOS/nixpkgs` (Stable)
 - `nixpkgs-unstable`: `github:nixos/nixpkgs/nixos-unstable` (Unstable)
 - `sops-nix`: `github:Mic92/sops-nix` (Secrets Management)
-- `home-manager`: `github:nix-community/home-manager/release-25.11` (User Configuration)
+- `home-manager`: `github:nix-community/home-manager` (User Configuration)
 - `nix-quadlet-stacks`: `path:/persist/storage/nix-platform/nix-quadlet-stacks` (Local)
 - `hm-modules`: `path:/persist/storage/nix-platform/hm-modules` (Local) — includes `quadlet-nix` and `nvf` as direct inputs
 - `nix-system-modules`: `path:/persist/storage/nix-platform/nix-system-modules` (Local) — includes `quadlet-nix` and `disko` as direct inputs
