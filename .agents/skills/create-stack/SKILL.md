@@ -28,9 +28,15 @@ Read `nix-quadlet-stacks/AI_CONTEXT.md` before starting — it describes the ext
    - Do **not** set `autoStart`, `serviceConfig.Restart*`, `containerConfig.autoUpdate`, `containerConfig.networks`, `containerConfig.addHosts`, `/etc/localtime`, or `/etc/timezone` — `stack-defaults.nix` injects these automatically
    - Do **not** use `systemd.user.tmpfiles.rules` to create host directories — `stack-defaults.nix` auto-creates all volume host dirs via `ExecStartPre`
    - Always include `traefik-ext`, `homepage-ext`, and `gatus-ext` blocks
-   - Use `stack-files` for all generated or static config file copies (not `ExecStartPre` scripts)
+   - Use `stack-files` for all generated or static config file copies (default mode `0640`), adhering to Tier 1 of the provisioning architecture
    - Use `stack-secrets` for all secret injection (not `environmentFiles` or sops templates)
-   - If a generated config file is needed, declare the option with `type = <fmt>.type` and `apply = <fmt>.generate "filename"`, set its default with `mkDefault { ... }` in the config block, and pass it to `stack-files`
+   - If a generated config file is needed, use the **Standard Two-Option Contract**: declare `settings` (`type = <fmt>.type; default = {};`) and `settingsFile` (`type = types.path; default = <fmt>.generate "filename" cfg.settings;`), set defaults with `mkDefault { ... }` in the config block (or import from `settings-config.nix`), and pass `cfg.settingsFile` to `stack-files`
+   - For companion `settings-config.nix` files: export pure static attribute sets if no dynamic context is required, or accept a single attribute set argument (`{ lib, cfg, appCfg ? null, stackCommon ? null, systemInfo ? null, ... }:`) if dynamic inputs are needed
+   - Follow the **4-Tier Provisioning Architecture**:
+     - **Tier 1 (Preferred)**: Native file/directory mounts via `volumes` or `stack-files`
+     - **Tier 2**: Pre-start host scripts (`ExecStartPre`) via `pkgs.writeShellApplication` for seeding missing files or patching state
+     - **Tier 3**: Post-start in-container CLI commands (`ExecStartPost`) via `podman exec` with readiness/health-check retry loops
+     - **Tier 4**: Dedicated one-shot companion containers (`Type = "oneshot"`) for complex REST API bootstrapping
    - If OIDC is needed, create `oidc.nix` using `quadlet-stacks/template/oidc.nix` and import it in `default.nix`
    - **No 'File' Suffix**: Do NOT append `File` to the end of secret option names (e.g. use `password`, not `passwordFile`)
    - **Template Compliance**: OIDC groups must use the `groups = { admin = ...; user = ...; }` structure. Admin users must be referenced from `cfg.adminUser` (provided by `systemInfo.adminUser`)
