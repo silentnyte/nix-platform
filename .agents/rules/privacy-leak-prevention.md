@@ -29,3 +29,6 @@ All code, configurations, documentation defaults, and examples across all reposi
      - IPv6 Addresses: `2001:db8::/32` (e.g. `2001:db8::1`, RFC 3849)
      - Users: `admin` or generic identifiers.
 
+2. **Secret Value Isolation**:
+   - **Never** echo, print, or commit secret values, API tokens, password hashes, or age keys from `nix-private` or `.secrets/` — reference secrets only by attribute or key path.
+

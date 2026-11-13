@@ -5,44 +5,16 @@ description: Create a new custom NixOS system module in nix-system-modules.
 
 # Create a New nsModule
 
-This skill describes how to create a new custom NixOS system-level module within the `nix-system-modules` repository.
+Create a NixOS system-level module in `nix-system-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
 
 ## Steps
 
-1. **Choose a module name** (`nsCamelCase`, e.g., `nsNewFeature`). This becomes the `nsModules.<name>` option key.
-
-2. **Create the module directory**:
-   ```bash
+1. **Create directory & `default.nix`**: Name the directory `ns<PascalCase>` (namespace `nsModules.ns<PascalCase>`) using [nsTemplate/default.nix](../../../nix-system-modules/modules/nsTemplate/default.nix):
+   ```fish
    mkdir -p /persist/storage/nix-platform/nix-system-modules/modules/ns<Name>
    ```
-
-3. **Create `default.nix`** using the template at `modules/nsTemplate/default.nix`
-
-   Style rules:
-   - Use `with lib; let ... in { ... }` for readability
-   - All options must have a `description`
-   - The `enable` option must have a meaningful description (e.g. `enable = mkEnableOption "Clear description of system feature";`), not just the module name
-   - Use `# > [!NOTE]` style alerts in header comments for module status notes
-   - Do **not** add `virtualisation.quadlet.*` options — those belong in `nix-quadlet-stacks`
-
-4. **Generate README**: NEVER manually create or edit `README.md`. Always use the `/nix-platform-documenter` skill:
-   ```bash
-   python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py nix-system-modules ns<Name>
-   ```
-
-5. **Auto-discovery**: `nix-system-modules/modules/default.nix` uses `readSubdirs` — do not manually register the module.
-
-6. **Crucial Git Rule**: DO NOT COMMIT CHANGES. DO NOT AUTOMATICALLY STAGE FILES. The user will handle all git updates. Wait for the user to stage the files before validating.
-
-7. **Update the hub**:
-   ```bash
-   nix flake update nix-system-modules --flake /persist/storage/nix-platform/nix-system-config
-   ```
-
-8. **Enable the module** in the relevant `configuration.nix` inside `nix-system-config`:
-   ```nix
-   nsModules.ns<Name>.enable = true;
-   ```
-
-9. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.
-
+   - Ensure `enable = mkEnableOption "<informative description>";` describes what the module does.
+   - Do **not** add `virtualisation.quadlet.*` options (those belong in `nix-quadlet-stacks`).
+2. **Register the module**: Add `./ns<Name>` alphabetically to `imports = [ ... ]` in [nix-system-modules/modules/default.nix](../../../nix-system-modules/modules/default.nix).
+3. **Generate `README.md`**: Run `/nix-platform-documenter` for `nix-system-modules ns<Name>`.
+4. **Enable & validate**: Enable `nsModules.ns<Name>.enable = true;` in `nix-system-config/systems/<host>/configuration.nix`, then follow [flake-integrity.md](../../rules/flake-integrity.md) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).

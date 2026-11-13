@@ -7,7 +7,7 @@ description: Generates or updates the README.md documentation for modules across
 
 ## Capability
 
-Automatically parses options, types, descriptions, and comments across any repository layer to generate or update `README.md` documentation. It supports:
+Automatically parses options, types, descriptions, and comments across any repository layer to generate or update per-module `README.md` documentation **and** sync the module/stack summary tables in each leaf repository's root `README.md` (`<!-- BEGIN:AUTO_LIST -->` blocks). It supports:
 - **`nix-quadlet-stacks`**: Rootless Podman stacks (maps `hmStacks.<item>` options, OIDC SSO specs, and system endpoints).
 - **`hm-modules`**: Home Manager user environment configurations (maps `hmModules.<name>`).
 - **`nix-system-modules`**: Custom system NixOS service configurations (maps `nsModules.<name>`).
@@ -16,10 +16,10 @@ Automatically parses options, types, descriptions, and comments across any repos
 
 ## Instructions
 
-Execute the script with the repository key as the first argument, and optionally one or more module names:
+Execute `/persist/storage/nix-platform/nix-system-config/scripts/gen-docs` (or `gen-docs` in Fish) with the repository key as the first argument, and optionally one or more module names:
 
 ```bash
-python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py <repo_key> [module_name ...]
+/persist/storage/nix-platform/nix-system-config/scripts/gen-docs <repo_key> [module_name ...]
 ```
 
 ### Supported Repo Keys:
@@ -30,15 +30,15 @@ python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scr
 ### Examples:
 - Update all Home Manager module READMEs:
   ```bash
-  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py hm-modules
+  gen-docs hm-modules
   ```
 - Update specific modules (space or comma-separated):
   ```bash
-  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py quadlet-stacks alertmanager grafana jellyfin
+  gen-docs quadlet-stacks alertmanager grafana jellyfin
   ```
 - Update only the `nsPodman` system module README:
   ```bash
-  python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py nix-system-modules nsPodman
+  gen-docs nix-system-modules nsPodman
   ```
 
 ---

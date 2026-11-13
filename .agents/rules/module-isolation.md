@@ -48,6 +48,7 @@ Whenever creating, renaming, or removing a module or stack in a leaf repository,
 2. **Keep lists alphabetically sorted**: Maintain alphabetical order within `imports = [ ... ]` for clean diffs and maintainability.
 3. **Never reintroduce filesystem scanning**: Do not use `readSubdirs`, `builtins.readDir`, or custom directory walkers in `default.nix`.
 4. **Never import templates or scratch directories**: E.g., `quadlet-stacks/template` is a reference scaffold and must remain excluded from `quadlet-stacks/default.nix`.
+5. **Option Refactor Check**: Before renaming or changing an option's name, type, or signature in any leaf repo, search `nix-system-config` with `rg` for all consumers of that option and update them (or coordinate the hub update) so builds do not break silently.
 
 ## `systemInfo` Thread
 

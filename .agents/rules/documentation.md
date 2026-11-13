@@ -8,7 +8,7 @@
 
 2. **Always use the `/nix-platform-documenter` skill** to generate or update `README.md` documentation:
    ```bash
-   python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py <repo_key> [module_name ...]
+   /persist/storage/nix-platform/nix-system-config/scripts/gen-docs <repo_key> [module_name ...]
    ```
 
 3. **Repo Keys**:

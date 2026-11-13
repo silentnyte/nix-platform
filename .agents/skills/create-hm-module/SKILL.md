@@ -5,43 +5,16 @@ description: Create a new custom Home Manager module in hm-modules.
 
 # Create a New hmModule
 
-This skill describes how to create a new custom Home Manager module within the `hm-modules` repository.
+Create a Home Manager user module in `hm-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
 
 ## Steps
 
-1. **Choose a module name** (`hmCamelCase`, e.g., `hmNewFeature`). This becomes the `hmModules.<name>` option key.
-
-2. **Create the module directory**:
-   ```bash
+1. **Create directory & `default.nix`**: Name the directory `hm<PascalCase>` (namespace `hmModules.hm<PascalCase>`) using [hmTemplate/default.nix](../../../hm-modules/modules/hmTemplate/default.nix):
+   ```fish
    mkdir -p /persist/storage/nix-platform/hm-modules/modules/hm<Name>
    ```
-
-3. **Create `default.nix`** using the template at `modules/hmTemplate/default.nix`
-
-   Style rules:
-   - Use `with lib; let ... in { ... }` for readability
-   - All options must have a `description`
-   - The `enable` option must have a meaningful description (e.g. `enable = mkEnableOption "Clear description of feature";`), not just the module name
-   - Use `# > [!NOTE]` style alerts in header comments for module status notes
-
-4. **Generate README**: NEVER manually create or edit `README.md`. Always use the `/nix-platform-documenter` skill:
-   ```bash
-   python3 /persist/storage/nix-platform/.agents/skills/nix-platform-documenter/scripts/generate_readmes.py hm-modules hm<Name>
-   ```
-
-5. **Auto-discovery**: `hm-modules/modules/default.nix` uses `readSubdirs` — do not manually register the module.
-
-6. **Crucial Git Rule**: DO NOT COMMIT CHANGES. DO NOT AUTOMATICALLY STAGE FILES. The user will handle all git updates. Wait for the user to stage the files before validating.
-
-7. **Update the hub**:
-   ```bash
-   nix flake update hm-modules --flake /persist/storage/nix-platform/nix-system-config
-   ```
-
-8. **Enable the module** in the relevant `home-<user>.nix` inside `nix-system-config`:
-   ```nix
-   hmModules.hm<Name>.enable = true;
-   ```
-
-9. **Validate** using the `nix-eval-validator` skill before proposing a rebuild.
-
+   - Ensure `enable = mkEnableOption "<informative description>";` describes what the module does.
+   - Keep only user-level Home Manager options (`home.*`, `programs.*`, `services.*` user units).
+2. **Register the module**: Add `./hm<Name>` alphabetically to `imports = [ ... ]` in [hm-modules/modules/default.nix](../../../hm-modules/modules/default.nix).
+3. **Generate `README.md`**: Run `/nix-platform-documenter` for `hm-modules hm<Name>`.
+4. **Enable & validate**: Enable `hmModules.hm<Name>.enable = true;` in `nix-system-config/systems/<host>/home-<user>.nix`, then follow [flake-integrity.md](../../rules/flake-integrity.md) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).

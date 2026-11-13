@@ -81,13 +81,8 @@ nixos-rebuild switch --flake /persist/storage/nix-platform/nix-system-config#<ho
 
 ---
 
-## Architecture Reviews & AI Agent Guidelines
+## AI Agent Guidelines
 
-- **Architecture & Security Audits**:
-  - [00-summary.md](_review-2026-10-29/00-summary.md) — Comprehensive executive summary and ranked ROI roadmap.
-  - [01-architecture.md](_review-2026-10-29/01-architecture.md) — Multi-repo flake graph, evaluation performance, and module isolation.
-  - [02-security.md](_review-2026-10-29/02-security.md) — Edge compromise threat modeling, secret isolation, and container sandboxing.
-  - [03-simplification.md](_review-2026-10-29/03-simplification.md) — Over-engineering analysis and dead code pruning.
-- **Agent Rules & Development Guidelines**:
-  - [.agents/rules/README.md](.agents/rules/README.md) — Master index of workspace rules (Nix style, container permissions, Sops secrets, privacy).
-  - [.agents/rules/documentation.md](.agents/rules/documentation.md) — Automated documentation generation policy (`/nix-platform-documenter`).
+- [.agents/rules/README.md](.agents/rules/README.md) — Master index of workspace rules (Nix style, container permissions, Sops secrets, privacy).
+- [.agents/rules/documentation.md](.agents/rules/documentation.md) — Automated module/stack documentation policy (`/nix-platform-documenter`).
+- [.agents/skills/nix-platform-reviewer/SKILL.md](.agents/skills/nix-platform-reviewer/SKILL.md) — Multi-pass architecture, security, simplification, and documentation audit skill.

@@ -21,11 +21,12 @@ It processes logs across multiple hosts and service pods, automatically recogniz
 
 ## Script Location
 
-The parsing engine is located in:
+Installed on `$PATH` (via `nix-system-config/scripts`):
 ```
-/persist/storage/nix-platform/.agents/skills/log-parser/scripts/parse_logs.py
+/persist/storage/nix-platform/nix-system-config/scripts/parse-logs
 ```
-A symlink `parse-logs` is also available in the same directory.
+
+If `_logs` is stale or empty, refresh logs from remote hosts first with `pull-logs <host> --since 15m`.
 
 ---
 
@@ -38,22 +39,32 @@ Always run commands formatted for `fish`:
 Scan all host and service logs in `/persist/storage/nix-platform/_logs` for errors and warnings:
 
 ```fish
-python3 .agents/skills/log-parser/scripts/parse_logs.py
+parse-logs
+```
+
+To inspect **only container logs** (excluding `_host.log` noise like `tailscaled`/`kernel`), use `--source containers`:
+
+```fish
+# Check all container services across all hosts without host-log noise
+parse-logs --source containers -l error --show-clean
 ```
 
 ### 2. Severity Filtering
 
-Filter by minimum severity level (`warning`, `error`, `fatal`):
+Filter by minimum severity level (`warning`, `error`, `fatal`, `all`):
 
 ```fish
 # Show only errors and fatal failures (excludes warnings)
-python3 .agents/skills/log-parser/scripts/parse_logs.py -l error
+parse-logs -l error
 
 # Show only fatal crashes
-python3 .agents/skills/log-parser/scripts/parse_logs.py -l fatal
+parse-logs -l fatal
 
 # Match an exact severity level
-python3 .agents/skills/log-parser/scripts/parse_logs.py --only-level error
+parse-logs --only-level error
+
+# Include INFO/DEBUG lines (e.g. for tracing login flows or 302 redirects)
+parse-logs -s authelia -l all --no-dedup -q "admin|forward-auth"
 ```
 
 ### 3. Host and Service Filtering
@@ -62,13 +73,13 @@ Scope analysis to a specific target host or service:
 
 ```fish
 # Inspect all services on a specific host
-python3 .agents/skills/log-parser/scripts/parse_logs.py -H m1s -l error
+parse-logs -H m1s -l error
 
 # Inspect a specific container stack across all hosts
-python3 .agents/skills/log-parser/scripts/parse_logs.py -s traefik
+parse-logs -s traefik
 
-# Inspect multiple matching services using regex
-python3 .agents/skills/log-parser/scripts/parse_logs.py -s "authelia|forgejo" -l error
+# Inspect multiple matching services in ONE call using regex (do NOT loop one by one)
+parse-logs -s "authelia|forgejo|grafana|immich|jellyfin|paperless|vaultwarden" -l error --show-clean
 ```
 
 ### 4. Time Window Filtering
@@ -77,13 +88,13 @@ Filter issues by relative duration or absolute timestamp:
 
 ```fish
 # Issues occurring within the last 30 minutes
-python3 .agents/skills/log-parser/scripts/parse_logs.py --since 30m
+parse-logs --since 30m
 
 # Issues occurring within the last 2 hours
-python3 .agents/skills/log-parser/scripts/parse_logs.py --since 2h
+parse-logs --since 2h
 
 # Issues since a specific date/time
-python3 .agents/skills/log-parser/scripts/parse_logs.py --since "2026-11-01 11:00:00"
+parse-logs --since "2026-11-01 11:00:00"
 ```
 
 ### 5. Pattern Matching & Noise Exclusion
@@ -92,13 +103,13 @@ Target specific symptoms or ignore known benign warnings:
 
 ```fish
 # Search for certificate or ACME issues
-python3 .agents/skills/log-parser/scripts/parse_logs.py -q "certificate|acme|handshake"
+parse-logs -q "certificate|acme|handshake"
 
 # Search for network connection or timeout failures
-python3 .agents/skills/log-parser/scripts/parse_logs.py -q "timeout|connection refused"
+parse-logs -q "timeout|connection refused"
 
 # Exclude specific non-actionable warning patterns
-python3 .agents/skills/log-parser/scripts/parse_logs.py -x "maxResponseBodySize|ExperimentalWarning"
+parse-logs -x "maxResponseBodySize|ExperimentalWarning"
 ```
 
 ### 6. Context Capture
@@ -107,7 +118,7 @@ Display preceding log lines to understand why a failure occurred:
 
 ```fish
 # Include 3 lines of preceding context for each issue
-python3 .agents/skills/log-parser/scripts/parse_logs.py -s authelia -l error -C 3
+parse-logs -s authelia -l error -C 3
 ```
 
 ### 7. Output Formats
@@ -115,14 +126,18 @@ python3 .agents/skills/log-parser/scripts/parse_logs.py -s authelia -l error -C 
 Generate structured output for terminal review, reports, or pipelines:
 
 ```fish
+# Full untruncated error messages + Time Range Scanned + Clean Services list
+parse-logs --source containers -f detailed --show-clean
+
 # Compact tabular output
-python3 .agents/skills/log-parser/scripts/parse_logs.py --format table -n 20
+parse-logs --format table -n 20
 
 # GitHub Markdown report (ideal for saving to a file)
-python3 .agents/skills/log-parser/scripts/parse_logs.py --format markdown -o report.md
+parse-logs --format markdown -o report.md
 
-# Machine-readable JSON
-python3 .agents/skills/log-parser/scripts/parse_logs.py --format json
+# Machine-readable JSON (returns a JSON list of issue objects)
+# Keys: host, service, level, fingerprint, count, first_seen, last_seen, sample_message, sample_file, sample_line_num, context
+parse-logs --format json
 ```
 
 ### 8. Streaming / Stdin Mode
@@ -131,7 +146,7 @@ Parse live streams or direct command outputs by passing `-`:
 
 ```fish
 # Parse output from journalctl directly
-journalctl -u podman-traefik.service -n 200 --no-pager | python3 .agents/skills/log-parser/scripts/parse_logs.py - -l error
+journalctl -u podman-traefik.service -n 200 --no-pager | parse-logs - -l error
 ```
 
 ---
@@ -150,9 +165,22 @@ The log directory `/persist/storage/nix-platform/_logs` follows this structure:
 └── ...
 ```
 
-- **Duplicate Prevention**: By default (`--source services`), `_all.log` is skipped when directory scanning to prevent duplicate counts between container-specific logs and aggregate files.
-- To inspect only `_all.log`, use `--source all`.
-- Target a single log file directly: `python3 .agents/skills/log-parser/scripts/parse_logs.py /persist/storage/nix-platform/_logs/m1s/traefik.log`.
+- **Source Modes (`--source`)**:
+  - `services` (default): Scans container logs and `_host.log` inside `<host>/` subdirectories, skipping `_all.log` and root-level files in `_logs/`.
+  - `containers`: Scans **only** container logs (`<host>/<service>.log`), skipping `_host.log` and `_all.log`. Ideal for verifying stack/container deployments without host-level `tailscaled`/`kernel` noise.
+  - `host`: Scans **only** `<host>/_host.log`.
+  - `all`: Scans **only** `<host>/_all.log`.
+- Target a single log file directly: `parse-logs /persist/storage/nix-platform/_logs/m1s/traefik.log`.
+
+---
+
+## AI Agent Best Practices
+
+- **Do not write ad-hoc Python wrapper scripts (`python3 -c`)** to filter or reformat `parse-logs` output. Use `--source containers`, `-s`, `-H`, `-q`, `-x`, `-l`, `--no-dedup`, `-f detailed`, and `--show-clean`.
+- **Do not loop `parse-logs -s <svc>` one service at a time.** Use `parse-logs --source containers --show-clean` or a single regex `-s "svc1|svc2|svc3"` to inspect multiple services in one call.
+- **Use `-f detailed` for full messages.** `-f summary` truncates messages at 300 characters; `-f detailed` prints full untruncated messages (so you rarely need `sed`/`head`/`tail` on raw log files).
+- **Check log freshness from the summary header.** `Time Range Scanned` is printed automatically in `summary`/`detailed` output—no need to run `ls -l` or `head`/`tail` on log files first.
+- **Trace `INFO` events with `-l all --no-dedup`.** User logins, forward-auth redirects, and OIDC flow IDs are often logged at `INFO`; use `-l all --no-dedup -q "<pattern>"` instead of `rg`.
 
 ---
 
@@ -161,18 +189,18 @@ The log directory `/persist/storage/nix-platform/_logs` follows this structure:
 ### Post-Deployment Verification
 After deploying new quadlet stacks or system changes, verify if any container failed to start:
 ```fish
-python3 .agents/skills/log-parser/scripts/parse_logs.py --since 15m -l error
+parse-logs --since 15m -l error
 ```
 
 ### Triage Crashlooping Services
 Find which containers exited or failed health checks:
 ```fish
-python3 .agents/skills/log-parser/scripts/parse_logs.py -q "fatal|failed|exit-code|stopped" -l error
+parse-logs -q "fatal|failed|exit-code|stopped" -l error
 ```
 
 ### Investigate Upstream Auth & Reverse Proxy Errors
 Identify TLS, routing, or authentication token issues:
 ```fish
-python3 .agents/skills/log-parser/scripts/parse_logs.py -s "traefik|authelia" -l error
+parse-logs -s "traefik|authelia" -l error
 ```
 

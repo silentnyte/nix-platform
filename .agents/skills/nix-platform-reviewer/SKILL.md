@@ -1,0 +1,62 @@
+---
+name: nix-platform-reviewer
+description: >-
+  Audits the multi-repo nix-platform infrastructure for architecture, threat-model
+  security, simplification opportunities, and documentation/AI-customization hygiene.
+  Use when reviewing changes, planning refactors, auditing a host/stack/module,
+  or checking root docs, rules, and skills for duplication, broken links, or token bloat.
+---
+
+# nix-platform-reviewer
+
+Evidence-based architectural, security, simplification, and documentation reviewer for the `nix-platform` multi-repository NixOS ecosystem.
+
+## Ground Rules
+
+1. **Read-Only Audit**: Do not edit `.nix` files or operational configs during a review. Cite exact `file:line` or attribute paths for every finding; mark anything unverified as `suspicion`.
+2. **Strict Privacy**: Follow [privacy-leak-prevention.md](../../rules/privacy-leak-prevention.md). Never output private domains, usernames, internal IPs, or secret values/hashes/tokens. Use RFC placeholders (`example.com`, `192.0.2.1`) or attribute refs (`systemInfo.domain`).
+3. **Concrete Cost Only**: Never flag style-only preferences. Flag complexity only when it incurs concrete cost in readability, debuggability, evaluation time, security, or maintenance. Also record **Abstractions Earning Their Keep** so valuable patterns are preserved.
+4. **Token-Disciplined Inspection**: For targeted reviews, read only changed files and their consumers. Load [audit-checklists.md](./references/audit-checklists.md) and [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) only when performing a deep or full-repo audit.
+
+## Intended Architecture & Threat Model
+
+- **Workspace Topology**: Umbrella root (`nix-platform/`, not a flake) → deployment hub ([nix-system-config](../../../nix-system-config/README.md)) → peer leaf flakes ([nix-system-modules](../../../nix-system-modules/README.md) `nsModules.*`, [hm-modules](../../../hm-modules/README.md) `hmModules.*`, [nix-quadlet-stacks](../../../nix-quadlet-stacks/README.md) `hmStacks.*`) + `nix-private` (`flake = false`). See [README.md](../../../README.md) and [module-isolation.md](../../rules/module-isolation.md).
+- **Core Contracts**:
+  - Explicit, alphabetically sorted static `imports = [ ... ]` in each leaf `default.nix` (no `readSubdirs`, no importing template dirs).
+  - Secrets bound exclusively in `nix-system-config/systems/<host>/stacks-<user>.nix` as `types.path` (no `File` suffix) and injected via `stack-secrets`. See [sops-secrets.md](../../rules/sops-secrets.md).
+  - Rootless Podman permission archetypes (`root -> 1000`, `keep-id` + `1000:100`, `:rw,U` for pod daemons). See [container-permissions.md](../../rules/container-permissions.md).
+  - `stack-defaults.nix` `meta.*` contract, `stack-files` config staging, and Two-Option (`settings` + `settingsFile`) pattern.
+- **Host Roles & Threat Model** (assume `vps` **will** be probed or compromised):
+  - `vps` (public edge: Traefik ingress, Headscale, CrowdSec) — primary attack surface.
+  - `m1s` (LAN/VPN: Blocky DNS, Authelia SSO, LLDAP, Forgejo, primary DB/storage) — crown jewel; compromise here is worst case.
+  - `nixos-pveVM` (LAN/VPN: monitoring stack, Borg backup target, media/web apps).
+  - `wsl` (admin/dev workstation where deployments via `nh` and sops edits originate).
+
+## Review Modes
+
+- **Targeted Review** (PR, module, stack, or single-pass ask): Run only the applicable pass(es) below on the scoped files and return concise, evidence-cited findings inline.
+- **Full Infrastructure Audit**: Execute all 5 passes in order and write timestamped reports under `_review-YYYY-MM-DD/`:
+  - `00-summary.md` — Executive matrix & deploy-safe roadmap
+  - `01-architecture.md` — Flake graph, eval coupling, repo boundaries, deploy/rollback safety
+  - `02-security.md` — Threat-model findings ordered by exploitability from `vps` inward
+  - `03-simplification.md` — Over-engineering, dead code, low-value layers, plus abstractions to keep
+  - `04-docs-and-ai-hygiene.md` — Root docs, rules, and skills audit (duplication, links, drift, token cost)
+
+## Audit Passes
+
+Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks and fast read-only verification commands.
+
+1. **Pass 1 — Architecture & Flake Dependency Graph**: Inspect `flake.nix`/`flake.lock` `follows` hygiene, leaf-to-hub commit/lock workflow ([flake-integrity.md](../../rules/flake-integrity.md)), cross-host eval coupling (`outputs.nixosConfigurations` in `specialArgs`), 5-repo boundary discipline, and `nh` deploy/rollback survivability (especially `vps`).
+2. **Pass 2 — Threat-Model Security (Ordered by Exploitability)**: Trace `vps` compromise blast radius (host age/SSH key readability, `.sops.yaml` & `modules/sops` per-host secret scoping, Headscale/Tailscale ACLs, Traefik header spoofing, monitoring exposure, Borg append-only backup integrity), auth/escalation (`sudo`, `trusted-users`, SSH keys), and container sandboxing (network segmentation, socket mounts, image pinning, `stack-secrets`).
+3. **Pass 3 — Simplification & Anti-Pattern Hunting**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers, `readSubdirs` or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, and `stack-defaults.nix` forced overrides. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
+4. **Pass 4 — Documentation, AI Rules & Skills Hygiene**: Load [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) and audit root `README.md`s, `ARCHITECTURE.md`, `.agents/rules/*.md`, and `.agents/skills/*/SKILL.md` for:
+   - Repetition across layers (duplicating rules/templates instead of linking a single source of truth).
+   - Missing or broken cross-links (including dead links to removed `_review-*` or non-existent files).
+   - Drift/contradictions against live code (e.g., `readSubdirs` claims vs static `imports`, NixOS version mismatch, stale option contracts).
+   - Token bloat during routine edits (oversized always-on rules or context files bogging down the agent).
+5. **Pass 5 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
+
+## Privacy Pre-Flight Check
+
+Before finishing any review, scan all drafted outputs (and `_review-YYYY-MM-DD/*.md`) for private domains, private usernames, internal IP ranges, or secret values. Replace any literal with RFC examples or `systemInfo.*` attribute references.
+
