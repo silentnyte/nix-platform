@@ -21,7 +21,7 @@ All code, configurations, documentation defaults, and examples across all reposi
 ## Rules
 
 1. **Private Domain and Identity Isolation**:
-   - **Never** add or commit `example` (e.g. `example.com`), `example-user` (or `example-user`), or real private host IP addresses (`10.42.*`, `100.64.*`, `198.46.*`, `192.168.*`) into any repository other than `nix-private`.
+   - **Never** add or commit any private domains, usernames, or host IP addresses matching `nix-private/.privacy-patterns` into any repository other than `nix-private`.
    - All host IPs, domains, and user identifiers must be referenced dynamically via `systemInfo` or `systemsConfig` (e.g., `systemInfo.domain`, `systemInfo.tsIP`, `systemsConfig.<host>.tsIP`).
    - If a placeholder or fallback value is required for generic modules, tests, or documentation, always use RFC standard examples:
      - Domains: `example.com` (RFC 2606)
