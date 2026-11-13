@@ -29,7 +29,6 @@ Assign each fact to **one** canonical home and link to it elsewhere:
 
 ### 3. Drift & Contradictions vs. Live Code
 Compare claims in docs/rules/skills against `flake.nix`, leaf `default.nix`, `stack-*.nix`, and `modules/sops/default.nix`:
-- **Module/Stack Registration**: Do docs or skills still claim `readSubdirs` auto-discovery when `default.nix` uses explicit static `imports`? Are active/dormant module tables out of sync with `default.nix`?
 - **Template Imports**: Does `default.nix` import `./template` / `./hmTemplate` / `./nsTemplate` in violation of `module-isolation.md`?
 - **Channel & Version Claims**: Does `nixpkgs` branch in `README.md` match `flake.nix` (`nixos-26.05` vs `25.11`)?
 - **Option Contracts & Defaults**: Do docs disagree on `settings` + `settingsFile` vs `apply = fmt.generate`, `stack-files` default mode (`0640` vs `0440`), or option names (`modules.sops.sopsFiles` vs `extraSopsFiles`)?

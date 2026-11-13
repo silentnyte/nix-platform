@@ -33,8 +33,6 @@ nix-system-config/systems/<host>/
 
 ## Explicit Static Imports (No Dynamic Discovery)
 
-Dynamic filesystem discovery (`readSubdirs` / `builtins.readDir`) has been eliminated across all leaf repositories. Modules and stacks are **never** auto-discovered.
-
 Whenever creating, renaming, or removing a module or stack in a leaf repository, you **must explicitly update the main imports list in that repository's `default.nix`**:
 
 | Repo | Main Imports File | Import Pattern |
@@ -46,9 +44,8 @@ Whenever creating, renaming, or removing a module or stack in a leaf repository,
 ### Import Rules:
 1. **Always add new modules/stacks to `default.nix`**: A newly created module file will NOT be evaluated until its path is added to `imports = [ ... ]` in the repository's main `default.nix`.
 2. **Keep lists alphabetically sorted**: Maintain alphabetical order within `imports = [ ... ]` for clean diffs and maintainability.
-3. **Never reintroduce filesystem scanning**: Do not use `readSubdirs`, `builtins.readDir`, or custom directory walkers in `default.nix`.
-4. **Never import templates or scratch directories**: E.g., `quadlet-stacks/template` is a reference scaffold and must remain excluded from `quadlet-stacks/default.nix`.
-5. **Option Refactor Check**: Before renaming or changing an option's name, type, or signature in any leaf repo, search `nix-system-config` with `rg` for all consumers of that option and update them (or coordinate the hub update) so builds do not break silently.
+3. **Never import templates or scratch directories**: E.g., `quadlet-stacks/template` is a reference scaffold and must remain excluded from `quadlet-stacks/default.nix`.
+4. **Option Refactor Check**: Before renaming or changing an option's name, type, or signature in any leaf repo, search `nix-system-config` with `rg` for all consumers of that option and update them (or coordinate the hub update) so builds do not break silently.
 
 ## `systemInfo` Thread
 

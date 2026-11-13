@@ -22,7 +22,7 @@ Evidence-based architectural, security, simplification, and documentation review
 
 - **Workspace Topology**: Umbrella root (`nix-platform/`, not a flake) → deployment hub ([nix-system-config](../../../nix-system-config/README.md)) → peer leaf flakes ([nix-system-modules](../../../nix-system-modules/README.md) `nsModules.*`, [hm-modules](../../../hm-modules/README.md) `hmModules.*`, [nix-quadlet-stacks](../../../nix-quadlet-stacks/README.md) `hmStacks.*`) + `nix-private` (`flake = false`). See [README.md](../../../README.md) and [module-isolation.md](../../rules/module-isolation.md).
 - **Core Contracts**:
-  - Explicit, alphabetically sorted static `imports = [ ... ]` in each leaf `default.nix` (no `readSubdirs`, no importing template dirs).
+  - Explicit, alphabetically sorted static `imports = [ ... ]` in each leaf `default.nix` (no importing template dirs).
   - Secrets bound exclusively in `nix-system-config/systems/<host>/stacks-<user>.nix` as `types.path` (no `File` suffix) and injected via `stack-secrets`. See [sops-secrets.md](../../rules/sops-secrets.md).
   - Rootless Podman permission archetypes (`root -> 1000`, `keep-id` + `1000:100`, `:rw,U` for pod daemons). See [container-permissions.md](../../rules/container-permissions.md).
   - `stack-defaults.nix` `meta.*` contract, `stack-files` config staging, and Two-Option (`settings` + `settingsFile`) pattern.
@@ -48,11 +48,11 @@ Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks
 
 1. **Pass 1 — Architecture & Flake Dependency Graph**: Inspect `flake.nix`/`flake.lock` `follows` hygiene, leaf-to-hub commit/lock workflow ([flake-integrity.md](../../rules/flake-integrity.md)), cross-host eval coupling (`outputs.nixosConfigurations` in `specialArgs`), 5-repo boundary discipline, and `nh` deploy/rollback survivability (especially `vps`).
 2. **Pass 2 — Threat-Model Security (Ordered by Exploitability)**: Trace `vps` compromise blast radius (host age/SSH key readability, `.sops.yaml` & `modules/sops` per-host secret scoping, Headscale/Tailscale ACLs, Traefik header spoofing, monitoring exposure, Borg append-only backup integrity), auth/escalation (`sudo`, `trusted-users`, SSH keys), and container sandboxing (network segmentation, socket mounts, image pinning, `stack-secrets`).
-3. **Pass 3 — Simplification & Anti-Pattern Hunting**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers, `readSubdirs` or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, and `stack-defaults.nix` forced overrides. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
+3. **Pass 3 — Simplification & Anti-Pattern Hunting**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, and `stack-defaults.nix` forced overrides. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
 4. **Pass 4 — Documentation, AI Rules & Skills Hygiene**: Load [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) and audit root `README.md`s, `ARCHITECTURE.md`, `.agents/rules/*.md`, and `.agents/skills/*/SKILL.md` for:
    - Repetition across layers (duplicating rules/templates instead of linking a single source of truth).
    - Missing or broken cross-links (including dead links to removed `_review-*` or non-existent files).
-   - Drift/contradictions against live code (e.g., `readSubdirs` claims vs static `imports`, NixOS version mismatch, stale option contracts).
+   - Drift/contradictions against live code (e.g., NixOS version mismatch, stale option contracts).
    - Token bloat during routine edits (oversized always-on rules or context files bogging down the agent).
 5. **Pass 5 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
 

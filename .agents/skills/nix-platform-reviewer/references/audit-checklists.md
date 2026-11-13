@@ -61,8 +61,8 @@ rg 'outputs\.nixosConfigurations|systemsConfig' /persist/storage/nix-platform/ni
 rg 'remarshal|fromYAML|readYAML|sopsFiles' /persist/storage/nix-platform/
 bat /persist/storage/nix-platform/nix-system-config/modules/sops/default.nix
 
-# 4. Dead/imported template modules & readSubdirs
-rg 'readSubdirs|template|Unused' /persist/storage/nix-platform/*/modules/ /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/default.nix
+# 4. Dead/imported template modules
+rg 'template|Unused' /persist/storage/nix-platform/*/modules/ /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/default.nix
 
 # 5. Container network overrides, socket mounts, and image pinning
 rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*latest' /persist/storage/nix-platform/nix-quadlet-stacks/
