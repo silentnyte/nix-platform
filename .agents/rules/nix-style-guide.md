@@ -4,90 +4,39 @@ trigger: always_on
 
 # Nix Style Guide
 
-**Purpose**: Consistency across all four repositories
-
 ## Formatter
 
-Always use `alejandra`. Each repo exposes it as `formatter` in its flake. Run from within the repository's directory using:
-```bash
-nix fmt <file.nix>
-```
-Never use `nixpkgs-fmt` or `nix shell nixpkgs#alejandra` (which will hang/timeout due to network environment constraints).
+Format with `alejandra` by running `nix fmt <file.nix>` inside the target repo. Never use `nixpkgs-fmt` or `nix shell nixpkgs#alejandra`.
 
+## Module Structure & Style
 
-## Module Pattern: `with lib;`
-
-Prefer the `with lib;` pattern at the top of the attribute set for readability and to reduce boilerplate. Combined with `let ... in`, this creates a clean scope for module logic.
+Follow this top-to-bottom order using `with lib;` and `let ... in` (avoid `rec {}` and inline computed paths inside deeply nested sets). Use `mkDefault` for consumer-overridable values (`stack-*.nix`, stack `default.nix`):
 
 ```nix
-# ✅ Correct
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{config, lib, pkgs, ...}:
 with lib; let
   cfg = config.hmStacks.myApp;
+  dataDir = "${config.hmStacks.common.stacksDataDir}/myApp";
 in {
+  imports = [];
   options.hmStacks.myApp = {
-    enable = mkEnableOption "My App";
-    port = mkOption {
-      type = types.port;
-      default = 8080;
-    };
+    enable = mkEnableOption "My App container stack";
+    port = mkOption {type = types.port; default = 8080; description = "HTTP listen port.";};
   };
-  config = mkIf cfg.enable { ... };
-}
-
-# ❌ Wrong (Avoid deep nesting of qualified calls if it hurts readability)
-{ config, lib, ... }: {
-  options.hmStacks.myApp.enable = lib.mkEnableOption "My App";
-  config = lib.mkIf config.hmStacks.myApp.enable { ... };
+  config = mkIf cfg.enable {
+    virtualisation.quadlet.containers.myApp.port = mkDefault cfg.port;
+  };
 }
 ```
-
-## Local Variables
-
-Prefer `let … in` blocks for all local variables. Avoid `rec {}` and avoid computing values inline inside deeply nested attribute sets.
-
-```nix
-# ✅ Correct
-let
-  dataDir = "${config.hmStacks.common.stacksDataDir}/${name}";
-  appCfg = config.virtualisation.quadlet.containers.${name};
-  url = appCfg.traefik-ext.url or "";
-in { ... }
-
-# ❌ Wrong — hard to read and no reuse
-{ config.someOption = "${config.hmStacks.common.stacksDataDir}/myapp/data"; }
-```
-
-## Override Friendliness
-
-Use `mkDefault` for any value that a consumer might reasonably want to override. This is especially important in `stack-*.nix` and stack `default.nix` files.
-
-## Module Structure Order
-
-All modules must follow this top-to-bottom order:
-
-1. Function argument destructuring
-2. `with lib; let … in {` block (local variables, computed values)
-3. `imports = [ … ];` (if any, inside the return set)
-4. `options.*` block
-5. `config = mkIf cfg.enable { … };` block
-
-## Static Imports in Leaf Roots
-
-The root `default.nix` in each leaf repository (`nix-system-modules/modules/default.nix`, `hm-modules/modules/default.nix`, `nix-quadlet-stacks/quadlet-stacks/default.nix`) uses an explicit, static `imports = [ ... ]` list.
-- Keep module and stack import lists sorted alphabetically.
-- Never use dynamic directory walkers or `builtins.readDir` to auto-discover imports.
-- When creating, renaming, or deleting a module or stack, always update the corresponding root `default.nix`.
 
 ## Options
 
-- Every option must have a `description` string.
-- **Enable Option Descriptions**: In `hm-modules` and `nix-system-modules`, `enable = mkEnableOption "<description>";` must provide a meaningful, informative description of what the module does (e.g., `mkEnableOption "Git version control system and user configuration"`). Never use just the module name (e.g., `mkEnableOption "Git"`). The automated documentation generator uses this description directly in module README overviews.
-- **Header Callouts**: Use GitHub Flavored Markdown alerts in file header comments for module status or warnings (e.g., `# > [!NOTE]\n# > Unused module`).
-- **Secret Paths**: Secret paths must use `types.path`, not `types.str`.
-- Use fully qualified names like `lib.types.path` in **documentation or text descriptions** to avoid ambiguity, but use the unqualified shorthand (`types.path`) within the code blocks of a `with lib;` module.
+- Every option requires a `description`.
+- In `hm-modules` and `nix-system-modules`, `enable = mkEnableOption "<meaningful description>";` must describe what the module does (never just the module name — `gen-docs` extracts it).
+- Use GFM alerts in header comments for status/warnings (`# > [!NOTE]\n# > Unused module`).
+- Secret path options use `types.path` in `with lib;` code (`lib.types.path` in prose/docs).
+
+## Code Comments
+
+- **Comment the *why*, not the *what***: Add a concise 1-line `#` comment directly above complex expressions or non-standard settings (`mkForce`, `Restart = "no"`, custom UID/volume flags, hardcoded ports/workarounds) explaining the specific reason (e.g., `# Upstream API hangs without trailing slash`).
+- **Keep comments minimal**: Skip self-explanatory attributes; use multi-line `#` only for multi-step ordering/workaround constraints.

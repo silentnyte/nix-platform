@@ -39,8 +39,12 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
   - Dead/unused modules imported into production evaluation (`# NOTE: Unused` or `./template` in leaf `default.nix`).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
+- **Dead Commented Code & Comment Hygiene**:
+  - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
+  - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
 - **Required Deliverables**:
   - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
+  - **Dead Commented Code Report**: `Location | Lines | Kind (commented block / disabled import / stale option) | Verdict (delete / keep with rationale)`.
   - Concise before/after Nix sketches for each inline/merge candidate.
   - **Abstractions Earning Their Keep**: explicitly list well-justified helpers/patterns not to remove.
   - Flag any simplification that conflicts with a Pass 2 security recommendation.
@@ -67,7 +71,10 @@ rg 'template|Unused' /persist/storage/nix-platform/*/modules/ /persist/storage/n
 # 5. Container network overrides, socket mounts, and image pinning
 rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*latest' /persist/storage/nix-platform/nix-quadlet-stacks/
 
-# 6. Privacy pre-flight check against generated review artifacts (never print private literals in output)
+# 6. Dead commented-out Nix code & disabled imports (excluding templates)
+rg -n '^\s*#\s*([a-zA-Z0-9_.-]+\s*=|\./)' /persist/storage/nix-platform --glob '*.nix' --glob '!*/template/*' --glob '!*Template*'
+
+# 7. Privacy pre-flight check against generated review artifacts (never print private literals in output)
 rg -n 'example\.com' /persist/storage/nix-platform/_review-YYYY-MM-DD/
 ```
 

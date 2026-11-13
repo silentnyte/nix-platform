@@ -1,19 +1,15 @@
----
-trigger: always_on
----
-
 # Workspace Rules
 
-This directory contains rules for the Antigravity agent to follow when working on this workspace.
+This directory contains Antigravity rules for this workspace. Files with `trigger: always_on` frontmatter are injected automatically; this index is for human reference only.
 
-| Rule Name                               | Purpose               | Summary                                                                                                                                                |
-| :-------------------------------------- | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Nix Style Guide](nix-style-guide.md)   | Consistency           | Use `alejandra`. Prefer `with lib;` at the top of modules to reduce boilerplate. Use `let…in` for local variables.                                     |
-| [Flake Integrity](flake-integrity.md)   | Dependency Management | Never use `nix-shell` or run `git add`/`commit`. Wait for user to stage leaf changes before `nix flake update`; run `nix-eval-validator`.              |
-| [Module Isolation](module-isolation.md) | Clean Architecture    | `nsModules.*` = NixOS system config. `hmModules.*` = user config. `hmStacks.*` = containers. Keep boundaries clean, static `default.nix` imports, and `rg` hub consumers on option renames. |
-| [Sops Secrets](sops-secrets.md)         | Secret Safety         | All sops secret paths are bound in `stacks-<user>.nix` in the hub. Never hard-code secrets. Always use `lib.types.path` for secret options.            |
-| [Agent Planning](planning.md)           | Streamlined Workflow  | Do not create planning artifacts (`implementation_plan.md`, `task.md`, `walkthrough.md`). Execute directly.                                            |
-| [Container Permissions](container-permissions.md) | File Ownership       | Follow the 4 container permission archetypes. Never use `keep-id` without `user = "1000:100"`. Always use `:rw,U` for DBs in `keep-id` pods.           |
-| [Documentation](documentation.md)       | Automated Docs        | Never manually edit module or stack `README.md` files. Always use `/nix-platform-documenter`.                                                                   |
-| [Privacy & Sensitive Data](privacy-leak-prevention.md) | Data Protection | Never add patterns from `nix-private/.privacy-patterns` outside `nix-private`, and never echo or commit secret values. |
-| [User Environment](user-environment.md) | User Shell & CLI Tools | User runs `fish` shell. Always format user terminal commands for Fish. Prefer modern Rust/Go tools (`rg`, `fd`, `bat`, `eza`, `duf`, `dust`, `procs`, etc.). |
+| Rule | Trigger | Summary |
+| :--- | :--- | :--- |
+| [Nix Style Guide](nix-style-guide.md) | `always_on` | `alejandra` (`nix fmt`), `with lib;` + `let…in`, `mkDefault`, `types.path`, concise *why* comments. |
+| [Flake Integrity](flake-integrity.md) | `always_on` | No `nix-shell` or `git add`/`commit`/`push`; wait for user staging before `nix flake update`; `nix-eval-validator`. |
+| [Module Isolation](module-isolation.md) | `always_on` | `nsModules.*` / `hmModules.*` / `hmStacks.*` boundaries, static sorted `default.nix`, `rg` hub check, `systemInfo`. |
+| [Sops Secrets](sops-secrets.md) | `always_on` | Bind sops paths in `stacks-<user>.nix`; `types.path` (no `File` suffix); prefer `stack-secrets`. |
+| [Container Permissions](container-permissions.md) | `model_decision` | 4 rootless Podman UID archetypes (`keep-id` + `1000:100`, `:rw,U` for DBs, `UID`/`GID` env trap). |
+| [Documentation](documentation.md) | `always_on` | Never hand-edit module/stack `README.md` files; always run `gen-docs` via `/nix-platform-documenter`. |
+| [Privacy & Sensitive Data](privacy-leak-prevention.md) | `always_on` | Keep patterns from `nix-private/.privacy-patterns` in `nix-private` only; never print/commit secret values. |
+| [Agent Planning](planning.md) | `always_on` | Do not create planning artifacts (`implementation_plan.md`, `task.md`, `walkthrough.md`); execute directly. |
+| [User Environment](user-environment.md) | `always_on` | Format user commands for `fish` shell and prefer modern CLI tools (`rg`, `fd`, `bat`, `eza`, `procs`, `duf`, `dust`). |
