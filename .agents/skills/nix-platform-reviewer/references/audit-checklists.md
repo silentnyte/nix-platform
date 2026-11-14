@@ -28,7 +28,7 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
    - Image tag mutability (`"latest"` or unpinned tags vs immutable digests `@sha256:`).
    - Secrets injection: native `stack-secrets` vs env vars / `environmentFiles` / Nix store exposure.
 
-## Pass 3: Simplification & Anti-Patterns
+## Pass 3: Simplification & Over-Engineering
 
 - **Over-Engineered Abstractions**:
   - Unused or legacy helpers in `nix-system-config/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix`.
@@ -39,6 +39,24 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
   - Dead/unused modules imported into production evaluation (`# NOTE: Unused` or `./template` in leaf `default.nix`).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
+- **Required Deliverables**:
+  - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
+  - Concise before/after Nix sketches for each inline/merge candidate.
+  - **Abstractions Earning Their Keep**: explicitly list well-justified helpers/patterns not to remove.
+  - Flag any simplification that conflicts with a Pass 2 security recommendation.
+
+## Pass 4: Module & Stack Contract Hygiene
+
+- **File, Module & Service Naming**:
+  - Directory/module alignment: `nix-system-modules/modules/ns<Name>` (`nsModules.ns<Name>`), `hm-modules/modules/hm<Name>` (`hmModules.hm<Name>`), `nix-quadlet-stacks/quadlet-stacks/<stack>` (`hmStacks.<stack>`, kebab-case matching primary container/pod `${stack}`).
+  - Extension modules use `<name>-ext.nix` and declare `virtualisation.quadlet.containers.*.options.<name>-ext`.
+  - Leaf `default.nix` `imports = [ ... ]` are explicit and **alphabetically sorted** (never dynamic `readDir`, never importing `template/`).
+  - Secret path options use `types.path` with **no `File` suffix** (e.g. `dbPassword`, not `dbPasswordFile`).
+- **`stack-files` Contract & Usage**:
+  - Config files are staged via `stack-files` (`src:dest[:mode]` or `{ source, dest, ... }`) rather than direct Nix-store bind mounts in `containerConfig.volumes` or manual `ExecStartPre` `cp`/`install` scripts.
+  - String entries have no container volume flags (`:ro` or `:rw` appended), and attrset entries supply `format` when `source` is not a `mkSettingsOption` (`__format`), path, or derivation.
+  - `dest` is a host-side path inside a directory mounted into `containerConfig.volumes` (e.g., `${configDir}/...`), not an unmounted container-only path.
+  - Secret-bearing templates staged via `stack-files` use restrictive modes (`:0400` or `:0440`); pure secrets use `stack-secrets` instead.
 - **Dead Commented Code & Comment Hygiene**:
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
   - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
@@ -48,13 +66,10 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - **Should NOT be `readOnly = true`**: Options that hosts/users legitimately need to customize or override in `configuration.nix`, `home-<user>.nix`, or `stacks-<user>.nix`.
   - **Should be `visible = false` (or `internal = true`)**: Framework/extension plumbing, internal glue options, or auto-injected system records (like `adminUser` context) that do not belong in user-facing `README.md` option tables or example snippets.
   - **Should remain `visible = true` (default)**: Real user-configurable options and read-only outputs that operators need documented in `README.md`.
-- **Required Deliverables**:
-  - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
-  - **Option Surface (`readOnly` / `visible`) Report** (when findings exist): `Option Path | Location | Current | Recommended (readOnly / visible) | Rationale`.
+- **Required Deliverables** (when findings exist):
+  - **Contract & Naming Report**: `Location | Check (naming / stack-files / imports) | Issue | Fix`.
+  - **Option Surface (`readOnly` / `visible`) Report**: `Option Path | Location | Current | Recommended (readOnly / visible) | Rationale`.
   - **Dead Commented Code Report**: `Location | Lines | Kind (commented block / disabled import / stale option) | Verdict (delete / keep with rationale)`.
-  - Concise before/after Nix sketches for each inline/merge candidate.
-  - **Abstractions Earning Their Keep**: explicitly list well-justified helpers/patterns not to remove.
-  - Flag any simplification that conflicts with a Pass 2 security recommendation.
 
 ## Fast Read-Only Verification Commands
 
@@ -86,6 +101,12 @@ rg -n 'readOnly|visible|internal' /persist/storage/nix-platform/nix-system-modul
 
 # 8. Privacy pre-flight check against generated review artifacts (never print private literals in output)
 rg -n 'example\.com' /persist/storage/nix-platform/_review-YYYY-MM-DD/
+
+# 9. File/option naming & stack-files hygiene
+rg -n '[a-zA-Z0-9]+File\s*=\s*mkOption' /persist/storage/nix-platform/nix-quadlet-stacks /persist/storage/nix-platform/hm-modules /persist/storage/nix-platform/nix-system-modules
+rg -n 'volumes\s*=.*\$\{cfg\.(settings|.*File)|pkgs\.writeText' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
+rg -n -A8 'stack-files\s*=' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks /persist/storage/nix-platform/nix-system-config/systems | rg ':(ro|rw)"'
+rg -n 'ExecStartPre.*(install|cp)\s' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 ```
 
 *(Note: When auditing against `.agents/rules/privacy-leak-prevention.md`, inspect `nix-private/system-info.nix` and `nix-private/system-users.nix` locally to obtain exact private domain/user/IP strings to grep for in `_review-YYYY-MM-DD/`, without echoing those strings into output.)*

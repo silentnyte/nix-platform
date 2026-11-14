@@ -35,12 +35,13 @@ Evidence-based architectural, security, simplification, and documentation review
 ## Review Modes
 
 - **Targeted Review** (PR, module, stack, or single-pass ask): Run only the applicable pass(es) below on the scoped files and return concise, evidence-cited findings inline.
-- **Full Infrastructure Audit**: Execute all 5 passes in order and write timestamped reports under `_review-YYYY-MM-DD/`:
+- **Full Infrastructure Audit**: Execute all 6 passes in order and write timestamped reports under `_review-YYYY-MM-DD/`:
   - `00-summary.md` — Executive matrix & deploy-safe roadmap
   - `01-architecture.md` — Flake graph, eval coupling, repo boundaries, deploy/rollback safety
   - `02-security.md` — Threat-model findings ordered by exploitability from `vps` inward
   - `03-simplification.md` — Over-engineering, dead code, low-value layers, plus abstractions to keep
-  - `04-docs-and-ai-hygiene.md` — Root docs, rules, and skills audit (duplication, links, drift, token cost)
+  - `04-contract-hygiene.md` — Naming, `stack-files`/`stack-secrets` contracts, `readOnly`/`visible` option surface, and dead comments
+  - `05-docs-and-ai-hygiene.md` — Root docs, rules, and skills audit (duplication, links, drift, token cost)
 
 ## Audit Passes
 
@@ -48,13 +49,19 @@ Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks
 
 1. **Pass 1 — Architecture & Flake Dependency Graph**: Inspect `flake.nix`/`flake.lock` `follows` hygiene, leaf-to-hub commit/lock workflow ([flake-integrity.md](../../rules/flake-integrity.md)), cross-host eval coupling (`outputs.nixosConfigurations` in `specialArgs`), 5-repo boundary discipline, and `nh` deploy/rollback survivability (especially `vps`).
 2. **Pass 2 — Threat-Model Security (Ordered by Exploitability)**: Trace `vps` compromise blast radius (host age/SSH key readability, `.sops.yaml` & `modules/sops` per-host secret scoping, Headscale/Tailscale ACLs, Traefik header spoofing, monitoring exposure, Borg append-only backup integrity), auth/escalation (`sudo`, `trusted-users`, SSH keys), and container sandboxing (network segmentation, socket mounts, image pinning, `stack-secrets`).
-3. **Pass 3 — Simplification & Anti-Pattern Hunting**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, `stack-defaults.nix` forced overrides, **option API hygiene (`readOnly` vs `visible`)** (computed/output options missing `readOnly = true`, internal plumbing missing `visible = false`, or user-configurable/needed options mis-flagged), and **dead commented-out code** (excluding `template/` examples) plus missing *why* comments on non-standard settings. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, an **Option Surface (`readOnly` / `visible`) Report** when findings exist, a **Dead Commented Code Report**, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
-4. **Pass 4 — Documentation, AI Rules & Skills Hygiene**: Load [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) and audit root `README.md`s, `ARCHITECTURE.md`, `.agents/rules/*.md`, and `.agents/skills/*/SKILL.md` for:
+3. **Pass 3 — Simplification & Over-Engineering**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, and `stack-defaults.nix` forced overrides. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
+4. **Pass 4 — Module & Stack Contract Hygiene**: Run exhaustive per-module/stack checklist verification:
+   - **File, module & service naming**: `ns*`/`hm*`/`<stack>` alignment, container/pod naming, alphabetical `imports`, and no `File` suffix on secret `types.path` options.
+   - **`stack-files` & `stack-secrets` compliance**: No direct Nix-store config mounts in `volumes`, no hand-rolled `ExecStartPre` `cp`/`install` scripts, valid `src:dest[:mode]` syntax (no `:ro`/`:rw` flags) targeting mounted host paths, and restrictive modes (`0400`/`0440`) on secret-bearing templates.
+   - **Option API surface (`readOnly` vs `visible`)**: Computed/output options missing `readOnly = true`, internal plumbing missing `visible = false`, or user-configurable options mis-flagged.
+   - **Dead commented-out code & comment hygiene**: Commented blocks/disabled imports (excluding `template/` examples) and missing *why* comments on non-standard settings.
+   Produce a **Contract & Naming Report**, **Option Surface (`readOnly` / `visible`) Report**, and **Dead Commented Code Report** when findings exist.
+5. **Pass 5 — Documentation, AI Rules & Skills Hygiene**: Load [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) and audit root `README.md`s, `ARCHITECTURE.md`, `.agents/rules/*.md`, and `.agents/skills/*/SKILL.md` for:
    - Repetition across layers (duplicating rules/templates instead of linking a single source of truth).
    - Missing or broken cross-links (including dead links to removed `_review-*` or non-existent files).
    - Drift/contradictions against live code (e.g., NixOS version mismatch, stale option contracts).
    - Token bloat during routine edits (oversized always-on rules or context files bogging down the agent).
-5. **Pass 5 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
+6. **Pass 6 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
 
 ## Privacy Pre-Flight Check
 
