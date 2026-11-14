@@ -42,8 +42,15 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
 - **Dead Commented Code & Comment Hygiene**:
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
   - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
+- **Option Surface (`readOnly` & `visible`) Audit**:
+  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against how `gen-docs` and consumers use them (`visible = false` hides from `README.md` tables & snippets; `readOnly = true` keeps in `README.md` tables as `*(read-only)*` and omits from example snippets):
+  - **Should be `readOnly = true`**: Derived, computed, or exported output options populated inside `config` (e.g., generated file paths, resolved endpoints/URLs, exported dynamic configs) that consumers only read and must not override.
+  - **Should NOT be `readOnly = true`**: Options that hosts/users legitimately need to customize or override in `configuration.nix`, `home-<user>.nix`, or `stacks-<user>.nix`.
+  - **Should be `visible = false` (or `internal = true`)**: Framework/extension plumbing, internal glue options, or auto-injected system records (like `adminUser` context) that do not belong in user-facing `README.md` option tables or example snippets.
+  - **Should remain `visible = true` (default)**: Real user-configurable options and read-only outputs that operators need documented in `README.md`.
 - **Required Deliverables**:
   - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
+  - **Option Surface (`readOnly` / `visible`) Report** (when findings exist): `Option Path | Location | Current | Recommended (readOnly / visible) | Rationale`.
   - **Dead Commented Code Report**: `Location | Lines | Kind (commented block / disabled import / stale option) | Verdict (delete / keep with rationale)`.
   - Concise before/after Nix sketches for each inline/merge candidate.
   - **Abstractions Earning Their Keep**: explicitly list well-justified helpers/patterns not to remove.
@@ -74,7 +81,10 @@ rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*
 # 6. Dead commented-out Nix code & disabled imports (excluding templates)
 rg -n '^\s*#\s*([a-zA-Z0-9_.-]+\s*=|\./)' /persist/storage/nix-platform --glob '*.nix' --glob '!*/template/*' --glob '!*Template*'
 
-# 7. Privacy pre-flight check against generated review artifacts (never print private literals in output)
+# 7. Option readOnly / visible / internal usage across leaf modules
+rg -n 'readOnly|visible|internal' /persist/storage/nix-platform/nix-system-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
+
+# 8. Privacy pre-flight check against generated review artifacts (never print private literals in output)
 rg -n 'example\.com' /persist/storage/nix-platform/_review-YYYY-MM-DD/
 ```
 
