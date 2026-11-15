@@ -35,18 +35,20 @@ Evidence-based architectural, security, simplification, and documentation review
 ## Review Modes
 
 - **Targeted Review** (PR, module, stack, or single-pass ask): Run only the applicable pass(es) below on the scoped files and return concise, evidence-cited findings inline.
-- **Full Infrastructure Audit**: Execute all 6 passes in order and write timestamped reports under `_review-YYYY-MM-DD/`:
+- **Full Infrastructure Audit**: Execute all 7 passes in order and write timestamped reports under `_review-YYYY-MM-DD/`:
   - `00-summary.md` — Executive matrix & deploy-safe roadmap
   - `01-architecture.md` — Flake graph, eval coupling, repo boundaries, deploy/rollback safety
   - `02-security.md` — Threat-model findings ordered by exploitability from `vps` inward
   - `03-simplification.md` — Over-engineering, dead code, low-value layers, plus abstractions to keep
   - `04-contract-hygiene.md` — Naming, `stack-files`/`stack-secrets` contracts, `readOnly`/`visible` option surface, and dead comments
   - `05-docs-and-ai-hygiene.md` — Root docs, rules, and skills audit (duplication, links, drift, token cost)
+  - `06-review-retrospective.md` — Blind spots, noisy checks, verification gaps, and concrete edits to improve this skill for the next review
 
 ## Audit Passes
 
 Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks and fast read-only verification commands.
 
+0. **Phase 0 — Batch Inventory** *(Full Infrastructure Audits)*: Before opening individual `.nix` or `.md` files, run the **Phase 0 Batch Inventory** script in [audit-checklists.md](./references/audit-checklists.md) (`# 0`) plus `# 3`/`# 5` fast scans to collect `flake.lock` revisions, block-aware `hmStacks`/`nsModules`/`hmModules` consumer counts, `mkOption` surface flags (`readOnly`/`visible`/`internal`), `*File` option triage, and broken markdown links in one pass.
 1. **Pass 1 — Architecture & Flake Dependency Graph**: Inspect `flake.nix`/`flake.lock` `follows` hygiene, leaf-to-hub commit/lock workflow ([flake-integrity.md](../../rules/flake-integrity.md)), cross-host eval coupling (`outputs.nixosConfigurations` in `specialArgs`), 5-repo boundary discipline, and `nh` deploy/rollback survivability (especially `vps`).
 2. **Pass 2 — Threat-Model Security (Ordered by Exploitability)**: Trace `vps` compromise blast radius (host age/SSH key readability, `.sops.yaml` & `modules/sops` per-host secret scoping, Headscale/Tailscale ACLs, Traefik header spoofing, monitoring exposure, Borg append-only backup integrity), auth/escalation (`sudo`, `trusted-users`, SSH keys), and container sandboxing (network segmentation, socket mounts, image pinning, `stack-secrets`).
 3. **Pass 3 — Simplification & Over-Engineering**: Hunt IFD (`fromYAML`/`readYAML`), dead `lib/default.nix` helpers or imported templates, string wrappers breaking LSP, thin 1–2 option modules with 0–1 consumers, cross-repo split concerns, and `stack-defaults.nix` forced overrides. Produce `ID | Location | Verdict (inline/merge/keep) | Cost today | Effort`, before/after sketches, "Abstractions Earning Their Keep", and flag conflicts with Pass 2.
@@ -61,9 +63,10 @@ Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks
    - Missing or broken cross-links (including dead links to removed `_review-*` or non-existent files).
    - Drift/contradictions against live code (e.g., NixOS version mismatch, stale option contracts).
    - Token bloat during routine edits (oversized always-on rules or context files bogging down the agent).
-6. **Pass 6 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
+6. **Pass 6 — Review Retrospective & Skill Improvement**: Capture blind spots, noisy checks/false positives, `[suspicion]` items that need new `rg`/`nix eval` commands, pass-scoping or token-efficiency bottlenecks observed during the review, and propose concrete diffs to `SKILL.md` / `references/*` for the next run (without modifying files during a read-only audit).
+7. **Pass 7 — Master Summary & Deploy-Safe Roadmap**: Rank all findings by `(Risk Reduced or Complexity Removed) per Unit Effort`, group into thematic clusters, and define a deploy-safe execution order (no SSH lockout, no cross-host breakages, leaf commits before hub `flake.lock` updates).
 
 ## Privacy Pre-Flight Check
 
-Before finishing any review, scan all drafted outputs (and `_review-YYYY-MM-DD/*.md`) for private domains, private usernames, internal IP ranges, or secret values. Replace any literal with RFC examples or `systemInfo.*` attribute references.
+Before finishing any review, run the privacy pre-flight pipeline (`rg -v '^\s*(#|$)' nix-private/.privacy-patterns | rg -l -i -F -f -`, command `# 8` in [audit-checklists.md](./references/audit-checklists.md), counts/filenames only — never echo matching literals) alongside RFC1918/CGNAT/key regex checks across all drafted outputs and `_review-YYYY-MM-DD/*.md`. Replace any private domain, username, internal IP range, or secret literal with RFC examples or `systemInfo.*` attribute references.
 

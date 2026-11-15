@@ -1,6 +1,6 @@
 # Documentation, AI Rules & Skills Hygiene Criteria
 
-Use this reference for **Pass 4** to keep root docs, `.agents/rules/`, and `.agents/skills/` accurate, connected, non-repetitive, and token-efficient.
+Use this reference for **Pass 5** to keep root docs, `.agents/rules/`, and `.agents/skills/` accurate, connected, non-repetitive, and token-efficient.
 
 ## Target Inventory
 
@@ -31,8 +31,8 @@ Assign each fact to **one** canonical home and link to it elsewhere:
 Compare claims in docs/rules/skills against `flake.nix`, leaf `default.nix`, `stack-*.nix`, and `modules/sops/default.nix`:
 - **Template Imports**: Does `default.nix` import `./template` / `./hmTemplate` / `./nsTemplate` in violation of `module-isolation.md`?
 - **Channel & Version Claims**: Does `nixpkgs` branch in `README.md` match `flake.nix` (`nixos-26.05` vs `25.11`)?
-- **Option Contracts & Defaults**: Do docs disagree on `settings` + `settingsFile` vs `apply = fmt.generate`, `stack-files` default mode (`0640` vs `0440`), or option names (`modules.sops.sopsFiles` vs `extraSopsFiles`)?
-- **Tooling References**: Do skills reference non-existent tools (e.g. `grep_search`) or wrong shell syntax vs `user-environment.md`?
+- **Option Contracts & Defaults**: Do docs disagree on `mkSettingsOption` vs legacy `settings` + `settingsFile`, `stack-files` default mode (`0640`), or live option names (`modules.sops.sopsFiles`)?
+- **Tooling References**: Do skills use deprecated/non-existent search tool names instead of `rg`/`fd`, or use Bash syntax instead of Fish per `user-environment.md`?
 
 ### 4. Token & Context-Budget Efficiency
 Always-on rules share an aggregate rules budget and directly impact every turn:
@@ -40,7 +40,7 @@ Always-on rules share an aggregate rules budget and directly impact every turn:
 - **Skills**: Keep `SKILL.md` focused on workflow steps (<150 lines where practical); offload large checklists, conversion tables, or worked JSON examples to `references/` or `scripts/` (progressive disclosure).
 - **Standalone Context Files (`AGENTS.md` / `GEMINI.md` / ad-hoc context docs)**: Flag large files (>150 lines) that auto-load or that agents are instructed to read before every edit — check whether rules + `template/default.nix` + `README.md` already cover the content.
 
-## Pass 4 Output Format
+## Pass 5 Output Format
 
 Report findings in a compact table plus concrete consolidation recommendations:
 
