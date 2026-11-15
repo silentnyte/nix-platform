@@ -4,7 +4,7 @@ trigger: always_on
 
 # Flake Integrity
 
-1. **No `nix-shell`**: Use `nix develop`. Dev shells are intentionally empty — never add packages to `devShells.default` without discussion.
+1. **No `nix-shell`**: Use `nix develop`. Leaf flake `devShells.default` are intentionally empty (only the `nix-system-config` hub operator shell includes core/sops tooling) — never add packages to leaf `devShells.default` without discussion.
 2. **Lock Files**: Never manually edit `flake.lock`. Update via:
    - `nix flake update <input> --flake /persist/storage/nix-platform/nix-system-config` (or omit `<input>` for all)
 3. **Git Boundary & Leaf Sync**:

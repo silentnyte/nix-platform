@@ -7,13 +7,13 @@ description: Migrates a quadlet module from https://github.com/Tarow/nix-podman-
 
 Translates an upstream module from `/persist/storage/nix-platform/_tarowRef/nix-podman-stacks/modules/<name>/` into `/persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/<name>/`.
 
-Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), [documentation.md](../../rules/documentation.md), and [create-stack](../create-stack/SKILL.md).
+Follow [create-stack](../create-stack/SKILL.md) (for `stack-defaults.nix` auto-injections, 4-tier provisioning, OIDC, and `stack-secrets`), [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), and [documentation.md](../../rules/documentation.md).
 
 ## Prerequisites
 
 Read [ARCHITECTURE.md](../../../nix-quadlet-stacks/ARCHITECTURE.md) and [quadlet-stacks/template/default.nix](../../../nix-quadlet-stacks/quadlet-stacks/template/default.nix). Use `create-stack` instead when authoring a stack with no upstream reference.
 
-## 1. Option Namespace Mapping
+## Upstream-to-Local Delta
 
 | Upstream (`nps`) | Local (`nix-quadlet-stacks`) |
 |---|---|
@@ -25,29 +25,18 @@ Read [ARCHITECTURE.md](../../../nix-quadlet-stacks/ARCHITECTURE.md) and [quadlet
 | `services.podman.containers.<name>.volumeMap.x = "h:c"` | `containerConfig.volumes = [ "h:c" ]` |
 | `services.podman.containers.<name>.image` | Pin tag via `imageVersion` `default` (instead of `"latest"` when pinned upstream) |
 | `services.podman.containers.<name>.environment` / `extraEnv.KEY = val` | `containerConfig.environments` |
-| `services.podman.containers.<name>.extraEnv.KEY.fromFile` | `stack-secrets` (`type = "file"` or `type = "env"`) |
+| `services.podman.containers.<name>.extraEnv.KEY.fromFile` | `stack-secrets` (`type = "file"` or `type = "env"`) per [sops-secrets.md](../../rules/sops-secrets.md) |
 | `services.podman.containers.<name>.environmentFile` | `containerConfig.environmentFiles` (fallback only; prefer `stack-secrets`) |
 | `services.podman.containers.<name>.port` / `traefik.name` | `meta.port` / `meta.subdomain` |
 | `services.podman.containers.<name>.wantsContainer` / `dependsOnContainer` | `unitConfig.Wants` (`Requires` for hard deps) + `unitConfig.After` |
 | `services.podman.containers.<name>.homepage.*` | `meta.displayName`, `meta.group`, `meta.description`, `meta.icon` (and `homepage-ext.widget` if needed) |
 | `services.podman.containers.<name>.glance.*` / `stack` | **Skip** |
+| `nps.stacks.authelia.oidc.clients.<name>` / `clientSecretFile` | `hmStacks.authelia.oidc.clients.<name>` / `clientSecret` (via `./oidc.nix` from `template/oidc.nix`) |
+| Upstream `autoStart`, `Restart*`, `autoUpdate`, `networks = ["traefik-proxy"]`, `addHosts`, `/etc/localtime`, Alloy scrape boilerplate | **Drop** — injected automatically by `stack-defaults.nix` |
 
-Do **not** copy upstream `autoStart`, `Restart*`, `autoUpdate`, `networks = ["traefik-proxy"]`, `addHosts`, `/etc/localtime`, or Alloy scrape boilerplate — `stack-defaults.nix` injects these automatically.
+For pods, define `virtualisation.quadlet.pods.<name>`, set `containerConfig.pod = "<name>.pod"` on member containers (sharing `localhost:<port>`), and add `:rw,U` on DB/cache volumes in `keep-id` pods.
 
-## 2. OIDC & Multi-Container Mapping
-
-- **OIDC**: Create `oidc.nix` from `quadlet-stacks/template/oidc.nix` and import `./oidc.nix`:
-  - `clientSecretFile` → `clientSecret` (no `File` suffix); `clientSecretHash` → `clientSecretHash`.
-  - `nps.stacks.authelia.oidc.clients.<name>` → `hmStacks.authelia.oidc.clients.<name>`.
-  - `redirect_uris = ["${appCfg.meta.externalUrl}/path"]`, `authorization_policy = mkDefault stack`.
-  - LLDAP groups → `hmStacks.lldap.bootstrap.groups`; Authelia policies → `hmStacks.authelia.settings`.
-- **Pods**: Define `virtualisation.quadlet.pods.<name>` and set `containerConfig.pod = "<name>.pod"` on member containers (share `localhost:<port>`; use `:rw,U` on DB/cache volumes in `keep-id` pods).
-
-## 3. Secrets (`extraEnv.fromFile` Migration)
-
-Prefer `stack-secrets` (`type = "file"` → `/run/secrets/<name>`, or `type = "env"` with `target = "VAR"`). Fall back to `*_FILE` volume mounts or `environmentFiles` only if the app cannot use `stack-secrets`.
-
-## 4. Finalize & Validate
+## Finalize & Validate
 
 1. Register `./<name>` (and any `./<name>/<name>-ext.nix`) alphabetically in `quadlet-stacks/default.nix`.
 2. Run `/nix-platform-documenter` for `quadlet-stacks <name>`.

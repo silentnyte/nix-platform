@@ -4,10 +4,10 @@ trigger: always_on
 
 # Sops Secrets
 
-All secret paths live in `.secrets/{home/secrets-<user>.yaml,system/secrets-<host>.yaml}` and are bound **exclusively** in `nix-system-config/systems/<host>/stacks-<user>.nix`. Leaf repos only declare `lib.types.path` options to receive them.
+All secret paths live in `nix-private/secrets/{apps-vops,systems-root}/*.yaml` and are bound **exclusively** in `nix-system-config/systems/<host>/stacks-<user>.nix`. Leaf repos only declare `lib.types.path` options to receive them.
 
-1. **Never hard-code secret values** in `.nix` files; keys must already exist in `.secrets/*.yaml` (`sops <file>`).
-2. **Never re-import `sops`**: It is imported once in `mkSystem`/`mkHome` via `./modules/sops`.
+1. **Never hard-code secret values** in `.nix` files; keys must already exist in `nix-private/secrets/*.yaml` (`sops <file>`).
+2. **Never re-import `sops`**: It is imported once in `mkSystem` via `./modules/sops` (and passed through to Home Manager via `home-common.nix`).
 3. **Secret option naming & type**: Always declare secret paths as `types.path` (not `types.str`) and **never append `File`** (use `dbPassword`, not `dbPasswordFile`):
    ```nix
    # Leaf module option (types.path, no "File" suffix)

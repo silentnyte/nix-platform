@@ -20,7 +20,7 @@ trigger: always_on
 - Never add `services.*` or NixOS system options to `hm-modules` (belongs in `nix-system-modules` or hub).
 - Never reference sops secret paths in `hm-modules` or `nix-quadlet-stacks` (bind them in `nix-system-config/systems/<host>/stacks-<user>.nix`).
 - Never import leaf repos from each other; only `nix-system-config` imports all peers.
-- Use `systemInfo` (passed via `specialArgs` from `system-info.nix`) for host metadata (`domain`, `hostIP`, `adminEmail`, etc.).
+- Use `systemInfo` (passed via `specialArgs` from `system-info.nix`) for host metadata (`domain`, `hostIP`, `adminUser.email`, etc.).
 
 ## Static Imports & Refactors
 

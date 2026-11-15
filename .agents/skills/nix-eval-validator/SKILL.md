@@ -24,11 +24,10 @@ nix-instantiate --parse <file.nix>
 
 # Fast eval-only flake check (leaf repo) or targeted hub option eval
 nix flake check --no-build /persist/storage/nix-platform/<leaf-repo>
-nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.<attrPath> \
-  --override-input nix-private path:/persist/storage/nix-platform/nix-private
+nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.<attrPath>
 ```
 
-*(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`.)*
+*(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`. `nix-system-config/flake.nix` already declares `path:/persist/storage/nix-platform/nix-private`; only pass `--override-input nix-private <path>` when testing an uncommitted alternate `nix-private` directory or an older lock.)*
 
 ### 2. Medium Changes (new module/stack, option wiring, or single-host config)
 
@@ -40,8 +39,7 @@ nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurati
    Supported leaf repos: `hm-modules`, `nix-system-modules`, `nix-quadlet-stacks`.
 3. Dry-build the affected host in `nix-system-config` (enable new modules/stacks in the host config first so lazy evaluation actually evaluates `config`):
    ```bash
-   nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-system-config#<host> \
-     --override-input nix-private path:/persist/storage/nix-platform/nix-private
+   nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-system-config#<host>
    ```
    Available hosts: `m1s`, `nixos-pveVM`, `vps`, `wsl`.
    *(If testing uncommitted leaf edits before updating `nix-system-config/flake.lock`, also pass `--override-input <leaf-repo> path:/persist/storage/nix-platform/<leaf-repo>`.)*
@@ -54,8 +52,7 @@ nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurati
 
 1. Verify every host evaluates cleanly (evals `.drvPath` across all 4 hosts without forcing full remote builds):
    ```bash
-   nix eval --raw /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.system.build.toplevel.drvPath \
-     --override-input nix-private path:/persist/storage/nix-platform/nix-private
+   nix eval --raw /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.system.build.toplevel.drvPath
    ```
    Run for each of: `m1s`, `nixos-pveVM`, `vps`, `wsl`.
 2. After the user stages leaf changes and `sync-flakes` updates `nix-system-config/flake.lock`, run the full 4-repo sweep:
