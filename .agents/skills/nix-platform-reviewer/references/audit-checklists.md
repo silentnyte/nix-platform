@@ -60,15 +60,15 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
 - **Dead Commented Code & Comment Hygiene**:
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
   - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
-- **Option Surface (`readOnly` & `visible`) Audit**:
-  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against how `gen-docs` and consumers use them (`visible = false` hides from `README.md` tables & snippets; `readOnly = true` keeps in `README.md` tables as `*(read-only)*` and omits from example snippets):
-  - **Should be `readOnly = true`**: Derived, computed, or exported output options populated inside `config` (e.g., generated file paths, resolved endpoints/URLs, exported dynamic configs) that consumers only read and must not override.
-  - **Should NOT be `readOnly = true`**: Options that hosts/users legitimately need to customize or override in `configuration.nix`, `home-<user>.nix`, or `stacks-<user>.nix`.
-  - **Should be `visible = false` (or `internal = true`)**: Framework/extension plumbing, internal glue options, or auto-injected system records (like `adminUser` context) that do not belong in user-facing `README.md` option tables or example snippets.
-  - **Should remain `visible = true` (default)**: Real user-configurable options and read-only outputs that operators need documented in `README.md`.
+- **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
+  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against Nixpkgs evaluation and `gen-docs` rendering (`readOnly = true` marks outputs `*(read-only)*` in tables and omits them from snippets; `visible = false` hides from both tables and snippets; `internal = true` filters out at `lib.optionAttrSetToDocList` evaluation time):
+  - **Should be `readOnly = true` (`default = ...`)**: Derived/computed outputs meant for operators or peers to read (e.g., resolved endpoints/URLs) that must never be overridden. Never apply to options hosts customize in `configuration.nix`, `home-<user>.nix`, or `stacks-<user>.nix`.
+  - **Should be `visible = false`**: Supported cross-stack plumbing or advanced overrides hidden from user-facing `README.md` docs (pair `readOnly = true; visible = false;` for cross-stack computed outputs like `socket-proxy.{address, sections}`).
+  - **Should be `internal = true` (or removed)**: Strictly private intra-module glue between files of the same stack/extension (pair with `readOnly = true` when fixed, e.g., `immich.settingsFile`). Flag `internal` candidates that don't need an option at all and can become plain `let` bindings or function arguments.
+  - **Should remain `visible = true` (default)**: Normal user-configurable options and operator-relevant read-only outputs.
 - **Required Deliverables** (when findings exist):
   - **Contract & Naming Report**: `Location | Check (naming / stack-files / imports) | Issue | Fix`.
-  - **Option Surface (`readOnly` / `visible`) Report**: `Option Path | Location | Current | Recommended (readOnly / visible) | Rationale`.
+  - **Option Surface (`readOnly` / `visible` / `internal`) Report**: `Option Path | Location | Current | Recommended (readOnly / visible / internal / remove) | Rationale`.
   - **Dead Commented Code Report**: `Location | Lines | Kind (commented block / disabled import / stale option) | Verdict (delete / keep with rationale)`.
 
 ## Pass 6: Review Retrospective & Skill Improvement

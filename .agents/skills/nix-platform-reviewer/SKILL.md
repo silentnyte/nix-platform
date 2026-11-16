@@ -40,7 +40,7 @@ Evidence-based architectural, security, simplification, and documentation review
   - `01-architecture.md` — Flake graph, eval coupling, repo boundaries, deploy/rollback safety
   - `02-security.md` — Threat-model findings ordered by exploitability from `vps` inward
   - `03-simplification.md` — Over-engineering, dead code, low-value layers, plus abstractions to keep
-  - `04-contract-hygiene.md` — Naming, `stack-files`/`stack-secrets` contracts, `readOnly`/`visible` option surface, and dead comments
+  - `04-contract-hygiene.md` — Naming, `stack-files`/`stack-secrets` contracts, `readOnly`/`visible`/`internal` option surface, and dead comments
   - `05-docs-and-ai-hygiene.md` — Root docs, rules, and skills audit (duplication, links, drift, token cost)
   - `06-review-retrospective.md` — Blind spots, noisy checks, verification gaps, and concrete edits to improve this skill for the next review
 
@@ -55,9 +55,9 @@ Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks
 4. **Pass 4 — Module & Stack Contract Hygiene**: Run exhaustive per-module/stack checklist verification:
    - **File, module & service naming**: `ns*`/`hm*`/`<stack>` alignment, container/pod naming, alphabetical `imports`, and no `File` suffix on secret `types.path` options.
    - **`stack-files` & `stack-secrets` compliance**: No direct Nix-store config mounts in `volumes`, no hand-rolled `ExecStartPre` `cp`/`install` scripts, valid `src:dest[:mode]` syntax (no `:ro`/`:rw` flags) targeting mounted host paths, and restrictive modes (`0400`/`0440`) on secret-bearing templates.
-   - **Option API surface (`readOnly` vs `visible`)**: Computed/output options missing `readOnly = true`, internal plumbing missing `visible = false`, or user-configurable options mis-flagged.
+   - **Option API surface (`readOnly` / `visible` / `internal`)**: Derived operator-facing outputs missing `readOnly = true` (via `default`), cross-stack/advanced plumbing missing `visible = false`, strictly private intra-module glue missing `internal = true` (or replaceable with `let`/function args), or user-configurable options mis-flagged.
    - **Dead commented-out code & comment hygiene**: Commented blocks/disabled imports (excluding `template/` examples) and missing *why* comments on non-standard settings.
-   Produce a **Contract & Naming Report**, **Option Surface (`readOnly` / `visible`) Report**, and **Dead Commented Code Report** when findings exist.
+   Produce a **Contract & Naming Report**, **Option Surface (`readOnly` / `visible` / `internal`) Report**, and **Dead Commented Code Report** when findings exist.
 5. **Pass 5 — Documentation, AI Rules & Skills Hygiene**: Load [docs-hygiene-criteria.md](./references/docs-hygiene-criteria.md) and audit root `README.md`s, `ARCHITECTURE.md`, `.agents/rules/*.md`, and `.agents/skills/*/SKILL.md` for:
    - Repetition across layers (duplicating rules/templates instead of linking a single source of truth).
    - Missing or broken cross-links (including dead links to removed `_review-*` or non-existent files).
