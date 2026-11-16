@@ -5,7 +5,7 @@ description: Create a new custom Home Manager module in hm-modules.
 
 # Create a New hmModule
 
-Create a Home Manager user module in `hm-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
+Create a Home Manager user module in `hm-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
 
 ## Steps
 

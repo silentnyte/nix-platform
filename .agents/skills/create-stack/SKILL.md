@@ -5,7 +5,7 @@ description: Create a new rootless Podman Quadlet stack in nix-quadlet-stacks.
 
 # Create a New Quadlet Stack
 
-Create a rootless Podman stack in `nix-quadlet-stacks`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
+Create a rootless Podman stack in `nix-quadlet-stacks`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
 
 ## Prerequisites
 

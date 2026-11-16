@@ -35,8 +35,9 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) breaking pure eval and causing store churn.
   - String wrappers (`enableModules`) or dynamic directory loaders (`readSubdirs`) breaking LSP jump-to-definition or pulling dead code into eval.
   - Complex runtime string parsers or forced defaults in `stack-defaults.nix` (e.g., duration parsing, forced `networks`).
-- **Low-Value Layers**:
+- **Low-Value Layers & Excessive Options**:
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
+  - Modules with excessive custom option surfaces (`>= 8` non-standard options) or multiple 0-consumer options (check via `audit-scan --only options`): fold constants/single-module values into `let` bindings, or consolidate rarely tweaked keys/env vars/flags into catch-alls (`settings`, `extraEnv`, `extraFlags`, `extraConfig`) per [nix-options-guide.md](../../../rules/nix-options-guide.md).
   - Dead/unused modules imported into production evaluation (`# NOTE: Unused` or `./template` in leaf `default.nix`).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
 - **Required Deliverables**:
@@ -61,14 +62,11 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
   - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
 - **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
-  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against Nixpkgs evaluation and `gen-docs` rendering (`readOnly = true` marks outputs `*(read-only)*` in tables and omits them from snippets; `visible = false` hides from both tables and snippets; `internal = true` filters out at `lib.optionAttrSetToDocList` evaluation time):
-  - **Should be `readOnly = true` (`default = ...`)**: Derived/computed outputs meant for operators or peers to read (e.g., resolved endpoints/URLs) that must never be overridden. Never apply to options hosts customize in `configuration.nix`, `home-<user>.nix`, or `stacks-<user>.nix`.
-  - **Should be `visible = false`**: Supported cross-stack plumbing or advanced overrides hidden from user-facing `README.md` docs (pair `readOnly = true; visible = false;` for cross-stack computed outputs like `socket-proxy.{address, sections}`).
-  - **Should be `internal = true` (or removed)**: Strictly private intra-module glue between files of the same stack/extension (pair with `readOnly = true` when fixed, e.g., `immich.settingsFile`). Flag `internal` candidates that don't need an option at all and can become plain `let` bindings or function arguments.
-  - **Should remain `visible = true` (default)**: Normal user-configurable options and operator-relevant read-only outputs.
+  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide.md](../../../rules/nix-options-guide.md):
+  - Flag host-customized options mis-marked `readOnly = true`, derived outputs missing `readOnly = true`, cross-stack plumbing missing `visible = false`, and intra-module glue better expressed as `internal = true` or plain `let` bindings / function arguments.
 - **Required Deliverables** (when findings exist):
   - **Contract & Naming Report**: `Location | Check (naming / stack-files / imports) | Issue | Fix`.
-  - **Option Surface (`readOnly` / `visible` / `internal`) Report**: `Option Path | Location | Current | Recommended (readOnly / visible / internal / remove) | Rationale`.
+  - **Option Surface (`readOnly` / `visible` / `internal`) Report**: `Option Path | Location | Current | Recommended (readOnly / visible / internal / remove / fold-to-catchall) | Rationale`.
   - **Dead Commented Code Report**: `Location | Lines | Kind (commented block / disabled import / stale option) | Verdict (delete / keep with rationale)`.
 
 ## Pass 6: Review Retrospective & Skill Improvement
@@ -86,72 +84,9 @@ Reflect strictly on the review that just ran (not general repo docs covered by P
 Run in the workspace root (or target sub-repo) without modifying files. Start a full-repo audit with the batched **Phase 0 Inventory** command before opening individual `.nix` or `.md` files:
 
 ```fish
-# 0. Phase 0 Batch Inventory (flake.lock revs, block-aware consumers, *File/surface flags, broken links)
-python3 -c '
-import glob, json, os, re
-
-root = "/persist/storage/nix-platform"
-
-def extract_blocks(txt, key):
-    out = []
-    for m in re.finditer(rf"\b{key}\s*=\s*\{{", txt):
-        i, depth = m.end(), 1
-        while i < len(txt) and depth > 0:
-            if txt[i] == "{": depth += 1
-            elif txt[i] == "}": depth -= 1
-            i += 1
-        out.append(txt[m.end():i-1])
-    return out
-
-print("=== FLAKE LOCKS ===")
-for lf in sorted(glob.glob(f"{root}/*/flake.lock")):
-    repo = os.path.basename(os.path.dirname(lf))
-    nodes = json.load(open(lf)).get("nodes", {})
-    revs = {k: nodes[k]["locked"].get("rev", "?")[:10] for k in ("nixpkgs", "home-manager", "quadlet-nix", "sops-nix", "disko") if k in nodes and "locked" in nodes[k]}
-    print(f"{repo}: {revs}")
-
-print("=== CONSUMER COUNTS (BLOCK-AWARE) ===")
-host_files = sorted(glob.glob(f"{root}/nix-system-config/systems/**/*.nix", recursive=True))
-for ns_prefix, label, dirs in [
-    ("hmStacks", "stacks", glob.glob(f"{root}/nix-quadlet-stacks/quadlet-stacks/*/default.nix")),
-    ("nsModules", "nsModules", glob.glob(f"{root}/nix-system-modules/modules/*/default.nix")),
-    ("hmModules", "hmModules", glob.glob(f"{root}/hm-modules/modules/*/default.nix")),
-]:
-    names = sorted(os.path.basename(os.path.dirname(p)) for p in dirs if "template" not in p.lower())
-    counts = {n: 0 for n in names}
-    for hf in host_files:
-        txt = re.sub(r"#.*", "", open(hf).read())
-        blks = "\n".join(extract_blocks(txt, ns_prefix))
-        for n in names:
-            if re.search(rf"\b{ns_prefix}\.{re.escape(n)}\b", txt) or re.search(rf"(?m)^\s*{re.escape(n)}\s*(\.|\{{|=)", blks):
-                counts[n] += 1
-    print(f"{label}: total={len(names)} zero_consumers={[n for n, c in counts.items() if c == 0]}")
-
-print("=== *File OPTIONS & SURFACE FLAGS ===")
-for base in ("nix-quadlet-stacks/quadlet-stacks", "nix-system-modules/modules", "hm-modules/modules"):
-    sops_files, cfg_files, flags = [], [], 0
-    for f in sorted(glob.glob(f"{root}/{base}/**/*.nix", recursive=True)):
-        if "template" in f.lower(): continue
-        t = open(f).read()
-        flags += len(re.findall(r"\b(readOnly|visible|internal)\s*=", t))
-        for m in re.finditer(r"\b([A-Za-z0-9_]+File)\s*=\s*mkOption\b", t):
-            rel = f"{os.path.relpath(f, root)}:{m.group(1)}"
-            (cfg_files if m.group(1).startswith("settings") else sops_files).append(rel)
-    print(f"{base}: surface_flags={flags} secret_File={sops_files} settings_File={len(cfg_files)}")
-
-print("=== BROKEN MARKDOWN LINKS ===")
-md_files = [p for p in glob.glob(f"{root}/**/*.md", recursive=True) if not any(x in p for x in ("/_archive/", "/_review-", "/_plans/", "/.git/"))]
-broken = []
-for md in md_files:
-    txt = re.sub(r"```.*?```", "", open(md).read(), flags=re.S)
-    for m in re.finditer(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)", txt):
-        tgt = m.group(1)
-        if re.match(r"^[a-z]+:", tgt): continue
-        resolved = tgt if tgt.startswith("/") else os.path.normpath(os.path.join(os.path.dirname(md), tgt))
-        if not os.path.exists(resolved):
-            broken.append((os.path.relpath(md, root), tgt))
-print(f"checked_md={len(md_files)} broken_links={len(broken)} {broken}")
-'
+# 0. Phase 0 Batch Inventory (flake locks, consumers, *File/surface flags, broken links, option usage/bloat, dead comments)
+/persist/storage/nix-platform/nix-system-config/scripts/audit-scan
+# Targeted subsets: --only inventory | links | options | comments
 
 # 1. Flake input metadata
 nix flake metadata /persist/storage/nix-platform/nix-system-config
@@ -173,33 +108,17 @@ rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*
 rg -n -A6 'virtualisation\.quadlet\.networks\.' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 rg -n 'type\s*=\s*"env"' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 
-# 6. Contiguous dead commented-out Nix blocks (>= 4 lines, excluding templates & JSDoc/section banners)
-python3 -c '
-import glob, os
-root = "/persist/storage/nix-platform"
-for p in sorted(glob.glob(f"{root}/**/*.nix", recursive=True)):
-    if any(x in p for x in ("/template/", "Template/", "/_archive/", "/_examples/", "/_plans/", "/_tarowRef/")): continue
-    run = []
-    for ln, line in enumerate(open(p), 1):
-        s = line.lstrip()
-        if s.startswith("#"): run.append((ln, s))
-        else:
-            if len(run) >= 4 and not any(l[1].startswith(("# >", "# ===", "# @", "# Example")) for l in run) and any(k in l[1] for l in run for k in ("=", "./", ";", "{")):
-                print(f"{os.path.relpath(p, root)}:{run[0][0]}-{run[-1][0]}")
-            run = []
-'
-
-# 7. Option readOnly / visible / internal usage across leaf modules (supplemental grep; Phase 0 counts per repo)
+# 6. Option readOnly / visible / internal usage across leaf modules (supplemental grep; Phase 0 counts per repo)
 rg -n 'readOnly|visible|internal' /persist/storage/nix-platform/nix-system-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 
-# 8. Privacy pre-flight check against generated review artifacts (strip blank/# comment lines; print filenames/counts only)
+# 7. Privacy pre-flight check against generated review artifacts (strip blank/# comment lines; print filenames/counts only)
 rg -v '^\s*(#|$)' /persist/storage/nix-platform/nix-private/.privacy-patterns | rg -l -i -F -f - /persist/storage/nix-platform/_review-YYYY-MM-DD/
 
-# 9. File/option naming & stack-files hygiene
+# 8. File/option naming & stack-files hygiene
 rg -n 'volumes\s*=.*\$\{cfg\.(settings|.*File)|pkgs\.writeText' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 rg -n -A8 'stack-files\s*=' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks /persist/storage/nix-platform/nix-system-config/systems | rg ':(ro|rw)"'
 rg -n 'ExecStartPre.*(install|cp)\s' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 ```
 
-*(Note: For **#8**, strip blank/`#` lines before piping to `rg -l -i -F -f -`, pair with RFC1918/CGNAT/private-key regex count checks, and inspect match counts/line numbers only without echoing literal pattern strings into output.)*
+*(Note: For **#7**, strip blank/`#` lines before piping to `rg -l -i -F -f -`, pair with RFC1918/CGNAT/private-key regex count checks, and inspect match counts/line numbers only without echoing literal pattern strings into output.)*
 

@@ -7,7 +7,7 @@ description: Migrates a quadlet module from https://github.com/Tarow/nix-podman-
 
 Translates an upstream module from `/persist/storage/nix-platform/_tarowRef/nix-podman-stacks/modules/<name>/` into `/persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/<name>/`.
 
-Follow [create-stack](../create-stack/SKILL.md) (for `stack-defaults.nix` auto-injections, 4-tier provisioning, OIDC, and `stack-secrets`), [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), and [documentation.md](../../rules/documentation.md).
+Follow [create-stack](../create-stack/SKILL.md) (for `stack-defaults.nix` auto-injections, 4-tier provisioning, OIDC, and `stack-secrets`), [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), and [documentation.md](../../rules/documentation.md).
 
 ## Prerequisites
 

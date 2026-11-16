@@ -5,7 +5,7 @@ description: Create a new custom NixOS system module in nix-system-modules.
 
 # Create a New nsModule
 
-Create a NixOS system-level module in `nix-system-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
+Create a NixOS system-level module in `nix-system-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
 
 ## Steps
 
