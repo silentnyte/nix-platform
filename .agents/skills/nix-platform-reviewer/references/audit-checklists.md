@@ -6,7 +6,7 @@ Use these targeted checks during deep or full-repo reviews. Prefer fast static s
 
 - **Flake Lock & `follows` Drift**: Check whether leaf flakes or external inputs (`quadlet-nix`, `nixos-vscode-server`, `sops-nix`) pull duplicate `nixpkgs` revisions across `*/flake.lock`.
 - **Cross-Host Evaluation Coupling**: Check if `outputs` (i.e. `self.nixosConfigurations`) is passed via `specialArgs` / `home-manager.extraSpecialArgs` and queried across hosts (e.g. `m1s` reading `nixos-pveVM` or vice versa). Measure cost: single syntax error breaking other hosts, eval latency/RAM spikes.
-- **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-system-config` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves.
+- **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-system-config` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves. Note: `nix-system-config/secrets/` is the example secrets config posted to GitHub (not a dead duplicate to remove).
 - **Deployment & Rollback Safety**: Verify `nh os switch --target-host` trust paths, remote build/activation privileges, and whether an edge `vps` failure leaves SSH/Tailscale/networking recoverable.
 
 ## Pass 2: Threat-Model Security
@@ -31,14 +31,14 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
 ## Pass 3: Simplification & Over-Engineering
 
 - **Over-Engineered Abstractions**:
-  - Unused or legacy helpers in `nix-system-config/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix`.
-  - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) breaking pure eval and causing store churn.
+  - Unused or legacy helpers in `nix-system-config/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix` (exception: `getRemoteFrpConfig` and `scripts/sync-frp-routes` are intentionally kept alongside `frpc`/`frps`).
+  - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) outside `modules/sops/default.nix` breaking pure eval and causing store churn (SOPS YAML key enumeration in `modules/sops/default.nix` is intentionally kept as YAML — do not recommend changing SOPS YAML or its IFD loader).
   - String wrappers (`enableModules`) or dynamic directory loaders (`readSubdirs`) breaking LSP jump-to-definition or pulling dead code into eval.
   - Complex runtime string parsers or forced defaults in `stack-defaults.nix` (e.g., duration parsing, forced `networks`).
 - **Low-Value Layers & Excessive Options**:
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
   - Modules with excessive custom option surfaces (`>= 8` non-standard options) or multiple 0-consumer options (check via `audit-scan --only options`): fold constants/single-module values into `let` bindings, or consolidate rarely tweaked keys/env vars/flags into catch-alls (`settings`, `extraEnv`, `extraFlags`, `extraConfig`) per [nix-options-guide](../../nix-options-guide/SKILL.md).
-  - Dead/unused modules imported into production evaluation (`# NOTE: Unused` or `./template` in leaf `default.nix`).
+  - Dead/unused modules imported into production evaluation (`./template` in leaf `default.nix`). Exception: note intentional test modules (`nsTestQuadlet`), test stacks (`test`), `# NOTE: Unused` dormant stacks/modules (`frpc`, `frps`, etc.), FRP helpers (`getRemoteFrpConfig`, `sync-frp-routes`), and Standalone Home Manager scaffolding (`mkHome` / `homeConfigurations` in `nix-system-config/flake.nix`) if relevant, but leave them in the config (do not tag them as dead/unused or recommend removal).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
 - **Required Deliverables**:
   - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
@@ -59,8 +59,8 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - `dest` is a host-side path inside a directory mounted into `containerConfig.volumes` (e.g., `${configDir}/...`), not an unmounted container-only path.
   - Secret-bearing templates staged via `stack-files` use restrictive modes (`:0400` or `:0440`); pure secrets use `stack-secrets` instead.
 - **Dead Commented Code & Comment Hygiene**:
-  - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
-  - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
+  - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/`, documented `flake.nix` production input references, and Standalone Home Manager `mkHome`/`homeConfigurations` in `nix-system-config/flake.nix`).
+  - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per [AGENTS.md §4](../../../AGENTS.md#4-nix-style-guide).
 - **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
   Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide](../../nix-options-guide/SKILL.md):
   - Flag host-customized options mis-marked `readOnly = true`, derived outputs missing `readOnly = true`, cross-stack plumbing missing `visible = false`, and intra-module glue better expressed as `internal = true` or plain `let` bindings / function arguments.

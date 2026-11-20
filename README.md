@@ -41,7 +41,7 @@ Each repository maintains its own scope and explicit documentation. Refer to ind
 | **[nix-system-modules](nix-system-modules/README.md)** | `nsModules.*` | Reusable host-level NixOS modules (Podman host setup, Tailscale, persistence, Node Exporter, CrowdSec bouncer). | [System Modules README](nix-system-modules/README.md) |
 | **[hm-modules](hm-modules/README.md)** | `hmModules.*` | Reusable Home Manager user environment modules (shell configuration, Neovim via NVF, Git, user-level Podman). | [HM Modules README](hm-modules/README.md) |
 | **[nix-quadlet-stacks](nix-quadlet-stacks/README.md)** | `hmStacks.*` | Declarative rootless Podman Quadlet container stacks managed via Home Manager (over 30 services, Traefik ingress, OIDC). | [Quadlet Stacks README](nix-quadlet-stacks/README.md) |
-| **`nix-private`** | `—` (Private) | Air-gapped private registry for host topologies, user accounts, and SOPS encryption keys. Excluded from public commits. | [Privacy Guidelines](.agents/rules/privacy-leak-prevention.md) |
+| **`nix-private`** | `—` (Private) | Air-gapped private registry for host topologies, user accounts, and SOPS encryption keys. Excluded from public commits. | [Privacy Guidelines](AGENTS.md#2-privacy--sensitive-data-protection) |
 
 ---
 
@@ -67,7 +67,7 @@ Leaf repositories are peers and never import one another. After modifying a leaf
    ```fish
    nix flake update <leaf-repo-name> --flake /persist/storage/nix-platform/nix-system-config
    ```
-For complete dependency management rules, see [.agents/rules/flake-integrity.md](.agents/rules/flake-integrity.md).
+For complete dependency management rules, see [AGENTS.md §7](AGENTS.md#7-flake-integrity).
 
 ### 2. Deployment
 System deployments are executed from the workstation or target hosts using `nh` or `nixos-rebuild`:
@@ -83,6 +83,5 @@ nixos-rebuild switch --flake /persist/storage/nix-platform/nix-system-config#<ho
 
 ## AI Agent Guidelines
 
-- [.agents/rules/README.md](.agents/rules/README.md) — Master index of workspace rules (Nix style, container permissions, Sops secrets, privacy).
-- [.agents/rules/documentation.md](.agents/rules/documentation.md) — Automated module/stack documentation policy (`/nix-platform-documenter`).
+- [AGENTS.md](AGENTS.md) — Always-on workspace rules (privacy, module isolation, Nix style, Sops secrets, documentation, flake integrity).
 - [.agents/skills/nix-platform-reviewer/SKILL.md](.agents/skills/nix-platform-reviewer/SKILL.md) — Multi-pass architecture, security, simplification, and documentation audit skill.

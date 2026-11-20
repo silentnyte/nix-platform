@@ -5,7 +5,7 @@ description: Validates Nix syntax, formatting, lints, and flake evaluation acros
 
 # nix-eval-validator
 
-Enforces the Validation Gate in [flake-integrity.md](../../rules/flake-integrity.md). Scale validation to the blast radius of the change so small edits stay fast and large changes cover every host.
+Enforces the Validation Gate in [AGENTS.md §7](../../../AGENTS.md#7-flake-integrity). Scale validation to the blast radius of the change so small edits stay fast and large changes cover every host.
 
 ## Tiered Workflow
 
