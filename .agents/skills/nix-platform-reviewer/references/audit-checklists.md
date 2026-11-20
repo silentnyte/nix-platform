@@ -37,7 +37,7 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Complex runtime string parsers or forced defaults in `stack-defaults.nix` (e.g., duration parsing, forced `networks`).
 - **Low-Value Layers & Excessive Options**:
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
-  - Modules with excessive custom option surfaces (`>= 8` non-standard options) or multiple 0-consumer options (check via `audit-scan --only options`): fold constants/single-module values into `let` bindings, or consolidate rarely tweaked keys/env vars/flags into catch-alls (`settings`, `extraEnv`, `extraFlags`, `extraConfig`) per [nix-options-guide.md](../../../rules/nix-options-guide.md).
+  - Modules with excessive custom option surfaces (`>= 8` non-standard options) or multiple 0-consumer options (check via `audit-scan --only options`): fold constants/single-module values into `let` bindings, or consolidate rarely tweaked keys/env vars/flags into catch-alls (`settings`, `extraEnv`, `extraFlags`, `extraConfig`) per [nix-options-guide](../../nix-options-guide/SKILL.md).
   - Dead/unused modules imported into production evaluation (`# NOTE: Unused` or `./template` in leaf `default.nix`).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
 - **Required Deliverables**:
@@ -62,7 +62,7 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (`mkHome`, old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/` and documented `flake.nix` production input references).
   - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per `nix-style-guide.md`.
 - **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
-  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide.md](../../../rules/nix-options-guide.md):
+  Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide](../../nix-options-guide/SKILL.md):
   - Flag host-customized options mis-marked `readOnly = true`, derived outputs missing `readOnly = true`, cross-stack plumbing missing `visible = false`, and intra-module glue better expressed as `internal = true` or plain `let` bindings / function arguments.
 - **Required Deliverables** (when findings exist):
   - **Contract & Naming Report**: `Location | Check (naming / stack-files / imports) | Issue | Fix`.

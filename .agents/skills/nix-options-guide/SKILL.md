@@ -1,5 +1,5 @@
 ---
-trigger: model_decision
+name: nix-options-guide
 description: Guidance on when to declare dedicated Nix options vs catch-all options (settings, extraEnv, extraFlags, extraConfig) vs omitting options, and when to set readOnly, visible, or internal when creating or auditing modules and stacks.
 ---
 

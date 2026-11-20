@@ -5,7 +5,7 @@ description: Create a new rootless Podman Quadlet stack in nix-quadlet-stacks.
 
 # Create a New Quadlet Stack
 
-Create a rootless Podman stack in `nix-quadlet-stacks`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [sops-secrets.md](../../rules/sops-secrets.md), [container-permissions.md](../../rules/container-permissions.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
+Create a rootless Podman stack in `nix-quadlet-stacks`. Follow [AGENTS.md](../../../AGENTS.md), [container-permissions](../container-permissions/SKILL.md), and [nix-options-guide](../nix-options-guide/SKILL.md).
 
 ## Prerequisites
 
@@ -32,4 +32,4 @@ Review [ARCHITECTURE.md](../../../nix-quadlet-stacks/ARCHITECTURE.md) and [quadl
    - For OIDC, copy `quadlet-stacks/template/oidc.nix`, import `./oidc.nix`, use `groups = { admin = ...; user = ...; }`, and reference `cfg.adminUser`.
 3. **Register the stack**: Add `./<name>` (and `./<name>/<name>-ext.nix` if present) alphabetically to [quadlet-stacks/default.nix](../../../nix-quadlet-stacks/quadlet-stacks/default.nix).
 4. **Generate `README.md`**: Run `/nix-platform-documenter` for `quadlet-stacks <name>`.
-5. **Enable & validate**: Enable `hmStacks.<name>` (and bind sops paths) in `nix-system-config/systems/<host>/stacks-<user>.nix`, then follow [flake-integrity.md](../../rules/flake-integrity.md) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).
+5. **Enable & validate**: Enable `hmStacks.<name>` (and bind sops paths) in `nix-system-config/systems/<host>/stacks-<user>.nix`, then follow the Flake Integrity section of [AGENTS.md](../../../AGENTS.md#7-flake-integrity) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).

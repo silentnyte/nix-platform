@@ -1,5 +1,5 @@
 ---
-trigger: model_decision
+name: container-permissions
 description: Rootless Podman quadlet UID/GID, userns (keep-id), and volume (:rw,U) permission rules when creating or auditing container stacks.
 ---
 

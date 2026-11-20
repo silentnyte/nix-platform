@@ -7,7 +7,7 @@ description: Migrates NixOS system or Home Manager modules from https://github.c
 
 Translates upstream modules from `/persist/storage/nix-platform/_tarowRef/nix-config/modules/{home-manager,nixos,shared}/<name>/` into `/persist/storage/nix-platform/hm-modules/modules/hm<Name>/` or `/persist/storage/nix-platform/nix-system-modules/modules/ns<Name>/`.
 
-Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [create-hm-module](../create-hm-module/SKILL.md) / [create-ns-module](../create-ns-module/SKILL.md) (including `hmTemplate` / `nsTemplate`).
+Follow [AGENTS.md](../../../AGENTS.md), [nix-options-guide](../nix-options-guide/SKILL.md), and [create-hm-module](../create-hm-module/SKILL.md) / [create-ns-module](../create-ns-module/SKILL.md) (including `hmTemplate` / `nsTemplate`).
 
 ## 1. Classification & Naming
 
@@ -35,4 +35,4 @@ Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.
 
 1. Register `./hm<Name>` or `./ns<Name>` alphabetically in `modules/default.nix`.
 2. Run `/nix-platform-documenter` for `hm-modules hm<Name>` or `nix-system-modules ns<Name>`.
-3. Follow [flake-integrity.md](../../rules/flake-integrity.md) to wait for user staging, update the hub flake input, and validate with `nix-eval-validator`.
+3. Follow the Flake Integrity section of [AGENTS.md](../../../AGENTS.md#7-flake-integrity) to wait for user staging, update the hub flake input, and validate with `nix-eval-validator`.

@@ -5,7 +5,7 @@ description: Create a new custom Home Manager module in hm-modules.
 
 # Create a New hmModule
 
-Create a Home Manager user module in `hm-modules`. Follow [nix-style-guide.md](../../rules/nix-style-guide.md), [nix-options-guide.md](../../rules/nix-options-guide.md), [module-isolation.md](../../rules/module-isolation.md), [documentation.md](../../rules/documentation.md), and [flake-integrity.md](../../rules/flake-integrity.md).
+Create a Home Manager user module in `hm-modules`. Follow [AGENTS.md](../../../AGENTS.md) and [nix-options-guide](../nix-options-guide/SKILL.md).
 
 ## Steps
 
@@ -17,4 +17,4 @@ Create a Home Manager user module in `hm-modules`. Follow [nix-style-guide.md](.
    - Keep only user-level Home Manager options (`home.*`, `programs.*`, `services.*` user units).
 2. **Register the module**: Add `./hm<Name>` alphabetically to `imports = [ ... ]` in [hm-modules/modules/default.nix](../../../hm-modules/modules/default.nix).
 3. **Generate `README.md`**: Run `/nix-platform-documenter` for `hm-modules hm<Name>`.
-4. **Enable & validate**: Enable `hmModules.hm<Name>.enable = true;` in `nix-system-config/systems/<host>/home-<user>.nix`, then follow [flake-integrity.md](../../rules/flake-integrity.md) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).
+4. **Enable & validate**: Enable `hmModules.hm<Name>.enable = true;` in `nix-system-config/systems/<host>/home-<user>.nix`, then follow the Flake Integrity section of [AGENTS.md](../../../AGENTS.md#7-flake-integrity) (wait for the user to stage leaf changes, update the hub flake input, and run `nix-eval-validator`).
