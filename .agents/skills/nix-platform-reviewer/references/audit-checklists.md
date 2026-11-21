@@ -4,7 +4,7 @@ Use these targeted checks during deep or full-repo reviews. Prefer fast static s
 
 ## Pass 1: Architecture & Flake Hygiene
 
-- **Flake Lock & `follows` Drift**: Check whether leaf flakes or external inputs (`quadlet-nix`, `nixos-vscode-server`, `sops-nix`) pull duplicate `nixpkgs` revisions across `*/flake.lock`.
+- **Flake Lock & `follows` Drift**: Check whether leaf flakes or external inputs (`quadlet-nix`, `home-manager`, `sops-nix`) pull duplicate `nixpkgs` revisions across `*/flake.lock`.
 - **Cross-Host Evaluation Coupling**: Check if `outputs` (i.e. `self.nixosConfigurations`) is passed via `specialArgs` / `home-manager.extraSpecialArgs` and queried across hosts (e.g. `m1s` reading `nixos-pveVM` or vice versa). Measure cost: single syntax error breaking other hosts, eval latency/RAM spikes.
 - **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-system-config` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves. Note: `nix-system-config/secrets/` is the example secrets config posted to GitHub (not a dead duplicate to remove).
 - **Deployment & Rollback Safety**: Verify `nh os switch --target-host` trust paths, remote build/activation privileges, and whether an edge `vps` failure leaves SSH/Tailscale/networking recoverable.
@@ -60,7 +60,7 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
   - Secret-bearing templates staged via `stack-files` use restrictive modes (`:0400` or `:0440`); pure secrets use `stack-secrets` instead.
 - **Dead Commented Code & Comment Hygiene**:
   - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/`, documented `flake.nix` production input references, and Standalone Home Manager `mkHome`/`homeConfigurations` in `nix-system-config/flake.nix`).
-  - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per [AGENTS.md §4](../../../AGENTS.md#4-nix-style-guide).
+  - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` *why* comment per [AGENTS.md §4](../../../../AGENTS.md#4-nix-style-guide).
 - **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
   Evaluate declared options across `nix-system-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide](../../nix-options-guide/SKILL.md):
   - Flag host-customized options mis-marked `readOnly = true`, derived outputs missing `readOnly = true`, cross-stack plumbing missing `visible = false`, and intra-module glue better expressed as `internal = true` or plain `let` bindings / function arguments.
@@ -88,16 +88,20 @@ Run in the workspace root (or target sub-repo) without modifying files. Start a 
 /persist/storage/nix-platform/nix-system-config/scripts/audit-scan
 # Targeted subsets: --only inventory | links | options | comments
 
-# 1. Flake input metadata
+# 1. Flake input metadata & nix-private store leakage
 nix flake metadata /persist/storage/nix-platform/nix-system-config
+nix eval --raw --impure --expr '(builtins.getFlake "path:/persist/storage/nix-platform/nix-system-config").inputs.nix-private.outPath'
+fd -H 'keys.txt' /nix/store/*-source 2>/dev/null || true
 
 # 2. Cross-host eval coupling
 rg 'outputs\.nixosConfigurations|systemsConfig' /persist/storage/nix-platform/nix-system-config/
 
-# 3. Sops IFD, key permissions, secret modes, & user registry UIDs
+# 3. Sops IFD, key permissions, secret modes, shared-bundle consumer diff, & user registry UIDs
 rg 'remarshal|fromYAML|readYAML|sopsFiles' /persist/storage/nix-platform/
 bat /persist/storage/nix-platform/nix-system-config/modules/sops/default.nix
 stat -c '%a %n' /persist/storage/nix-platform/nix-private/secrets/*
+rg -n '^[a-zA-Z0-9_-]+:' /persist/storage/nix-platform/nix-private/secrets/apps-vops/apps-common.yaml
+rg -o 'secrets\."[^"]+"' /persist/storage/nix-platform/nix-system-config/systems/vps/
 rg -n 'uid\s*=' /persist/storage/nix-platform/nix-private/system-users.nix | sort -t= -k2
 
 # 4. Dead/imported template modules

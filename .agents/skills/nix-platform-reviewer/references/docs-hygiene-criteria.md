@@ -7,7 +7,7 @@ Use this reference for **Pass 5** to keep root docs, `AGENTS.md`, and `.agents/s
 - **Root & Framework Docs**:
   - Umbrella: `README.md`
   - Hub & Leaves: `nix-system-config/README.md`, `nix-system-modules/README.md`, `hm-modules/README.md`, `nix-quadlet-stacks/README.md`
-  - Architecture/Generated: `nix-quadlet-stacks/ARCHITECTURE.md`, `nix-quadlet-stacks/quadlet-stacks/*/README.md` (auto-generated — verify via [AGENTS.md §6](../../../AGENTS.md#6-automated-documentation))
+  - Architecture/Generated: `nix-quadlet-stacks/ARCHITECTURE.md`, `nix-quadlet-stacks/quadlet-stacks/*/README.md` (auto-generated — verify via [AGENTS.md §6](../../../../AGENTS.md#6-automated-documentation))
 - **Always-On Rules**: `AGENTS.md` (loaded automatically into agent context — highest token sensitivity).
 - **AI Skills**: `.agents/skills/*/SKILL.md` (metadata always visible; full body loaded on demand).
 
@@ -28,10 +28,10 @@ Assign each fact to **one** canonical home and link to it elsewhere:
 
 ### 3. Drift & Contradictions vs. Live Code
 Compare claims in docs/rules/skills against `flake.nix`, leaf `default.nix`, `stack-*.nix`, and `modules/sops/default.nix`:
-- **Template Imports**: Does `default.nix` import `./template` / `./hmTemplate` / `./nsTemplate` in violation of [AGENTS.md §3](../../../AGENTS.md#3-module-isolation)?
+- **Template Imports**: Does `default.nix` import `./template` / `./hmTemplate` / `./nsTemplate` in violation of [AGENTS.md §3](../../../../AGENTS.md#3-module-isolation)?
 - **Channel & Version Claims**: Does `nixpkgs` branch in `README.md` match `flake.nix` (`nixos-26.05` vs `25.11`)?
 - **Option Contracts & Defaults**: Do docs disagree on `mkSettingsOption` vs legacy `settings` + `settingsFile`, `stack-files` default mode (`0640`), or live option names (`modules.sops.sopsFiles`)?
-- **Tooling References**: Do skills use deprecated/non-existent search tool names instead of `rg`/`fd`, or use Bash syntax instead of Fish per [AGENTS.md §8](../../../AGENTS.md#8-user-environment--shell-conventions)?
+- **Tooling References**: Do skills use deprecated/non-existent search tool names instead of `rg`/`fd`, or use Bash syntax instead of Fish per [AGENTS.md §8](../../../../AGENTS.md#8-user-environment--shell-conventions)?
 
 ### 4. Token & Context-Budget Efficiency
 Always-on rules directly impact every turn:
