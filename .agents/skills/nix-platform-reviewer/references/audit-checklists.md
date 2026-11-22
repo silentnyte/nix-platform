@@ -31,14 +31,14 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveV
 ## Pass 3: Simplification & Over-Engineering
 
 - **Over-Engineered Abstractions**:
-  - Unused or legacy helpers in `nix-system-config/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix` (exception: `getRemoteFrpConfig` and `scripts/sync-frp-routes` are intentionally kept alongside `frpc`/`frps`).
+  - Unused or legacy helpers in `nix-system-config/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix` (exception: `getRemoteFrpConfig` and `scripts/edge-frp-sync` are intentionally kept alongside `frpc`/`frps`).
   - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) outside `modules/sops/default.nix` breaking pure eval and causing store churn (SOPS YAML key enumeration in `modules/sops/default.nix` is intentionally kept as YAML — do not recommend changing SOPS YAML or its IFD loader).
   - String wrappers (`enableModules`) or dynamic directory loaders (`readSubdirs`) breaking LSP jump-to-definition or pulling dead code into eval.
   - Complex runtime string parsers or forced defaults in `stack-defaults.nix` (e.g., duration parsing, forced `networks`).
 - **Low-Value Layers & Excessive Options**:
   - Modules wrapping 1–2 upstream options with 0–1 consumers.
   - Modules with excessive custom option surfaces (`>= 8` non-standard options) or multiple 0-consumer options (check via `audit-scan --only options`): fold constants/single-module values into `let` bindings, or consolidate rarely tweaked keys/env vars/flags into catch-alls (`settings`, `extraEnv`, `extraFlags`, `extraConfig`) per [nix-options-guide](../../nix-options-guide/SKILL.md).
-  - Dead/unused modules imported into production evaluation (`./template` in leaf `default.nix`). Exception: note intentional test modules (`nsTestQuadlet`), test stacks (`test`), `# NOTE: Unused` dormant stacks/modules (`frpc`, `frps`, etc.), FRP helpers (`getRemoteFrpConfig`, `sync-frp-routes`), and Standalone Home Manager scaffolding (`mkHome` / `homeConfigurations` in `nix-system-config/flake.nix`) if relevant, but leave them in the config (do not tag them as dead/unused or recommend removal).
+  - Dead/unused modules imported into production evaluation (`./template` in leaf `default.nix`). Exception: note intentional test modules (`nsTestQuadlet`), test stacks (`test`), `# NOTE: Unused` dormant stacks/modules (`frpc`, `frps`, etc.), FRP helpers (`getRemoteFrpConfig`, `edge-frp-sync`), and Standalone Home Manager scaffolding (`mkHome` / `homeConfigurations` in `nix-system-config/flake.nix`) if relevant, but leave them in the config (do not tag them as dead/unused or recommend removal).
   - Single concerns split across multiple repos unnecessarily (e.g. Podman/VS Code Server across `nsModules`, `hmModules`, and hub).
 - **Required Deliverables**:
   - Candidates table: `ID | Location | Verdict (inline / merge / keep) | Cost today | Effort`.
