@@ -5,19 +5,19 @@ Use these targeted checks during deep or full-repo reviews. Prefer fast static s
 ## Pass 1: Architecture & Flake Hygiene
 
 - **Flake Lock & `follows` Drift**: Check whether leaf flakes or external inputs (`quadlet-nix`, `home-manager`, `sops-nix`) pull duplicate `nixpkgs` revisions across `*/flake.lock`.
-- **Cross-Host Evaluation Coupling**: Check if `outputs` (i.e. `self.nixosConfigurations`) is passed via `specialArgs` / `home-manager.extraSpecialArgs` and queried across hosts (e.g. `m1s` reading `nixos-pveVM` or vice versa). Measure cost: single syntax error breaking other hosts, eval latency/RAM spikes.
+- **Cross-Host Evaluation Coupling**: Check if `outputs` (i.e. `self.nixosConfigurations`) is passed via `specialArgs` / `home-manager.extraSpecialArgs` and queried across hosts (e.g. `m1s` reading `nixvm` or vice versa). Measure cost: single syntax error breaking other hosts, eval latency/RAM spikes.
 - **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-system-config` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves. Note: `nix-system-config/secrets/` is the example secrets config posted to GitHub (not a dead duplicate to remove).
 - **Deployment & Rollback Safety**: Verify `nh os switch --target-host` trust paths, remote build/activation privileges, and whether an edge `vps` failure leaves SSH/Tailscale/networking recoverable.
 
 ## Pass 2: Threat-Model Security
 
-Order findings from externally reachable (`vps`) to internal (`m1s`, `nixos-pveVM`, `wsl`):
+Order findings from externally reachable (`vps`) to internal (`m1s`, `nixvm`, `wsl`):
 
 1. **Edge Blast Radius (`vps`)**:
    - Host key, age key & backup permissions (`/etc/ssh/ssh_host_ed25519_key`, `nix-private/secrets/keys.txt` mode `0600` vs `0644`, stale `.bak`/`.old` files, and `nix-private` `flake = false` metadata copied into world-readable `/nix/store`).
    - `.sops.yaml` creation rules and `nix-system-config/modules/sops/default.nix`: does `vps` decrypt `apps-common.yaml`, `oidc-default.yaml`, DB/LDAP/backup keys it does not run?
    - Lateral pivot: firewall rules, Headscale/Tailscale ACLs, Traefik `X-Forwarded-*` / `trustedProxies` / ForwardAuth header trust on internal upstreams, IoT VLAN firewall rules paired with `networks = ["host"]` on internal servers.
-   - Backup integrity: can a compromised host (`vps`, `m1s`, `nixos-pveVM`) delete/overwrite/prune its own Borg archives (append-only vs full repo write)?
+   - Backup integrity: can a compromised host (`vps`, `m1s`, `nixvm`) delete/overwrite/prune its own Borg archives (append-only vs full repo write)?
    - Monitoring exposure: Alloy/Loki/Prometheus/OpenObserve/Grafana auth (`private-chain` / `*-edge`), secret leakage in scraped configs/logs, edge reachability.
 2. **Host Hardening & Workstation (`wsl`)**:
    - `security.sudo.wheelNeedsPassword`, `nix.settings.trusted-users`, SSH `PermitRootLogin` / `PasswordAuthentication` / authorized keys source (declarative vs dynamic), duplicate UIDs in `nix-private/system-users.nix`.
