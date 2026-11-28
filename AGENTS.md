@@ -110,7 +110,9 @@ All secret paths live in `nix-private/secrets/{apps-vops,systems-root}/*.yaml` a
    - **Never** run `git add`, `git commit`, or `git push`.
    - After editing a leaf repo (`hm-modules`, `nix-system-modules`, `nix-quadlet-stacks`), wait for the user to stage/commit there, then run `nix flake update <repo-name>` in `nix-system-config`.
    - Keep active local `path:` inputs in `nix-system-config/flake.nix`; do not switch them to the commented `github:` references.
-4. **Validation Gate**: Validate `.nix` changes with `nix-eval-validator` (tier-appropriate: `alejandra --check` / `deadnix` / `statix` + targeted `nix eval`, up to `nix flake check` / `nixos-rebuild dry-build` / `nix-check-all`) before finishing or recommending a rebuild.
+4. **Validation Gate**:
+   - **Nix**: Validate `.nix` changes with `nix-eval-validator` (tier-appropriate: `alejandra --check` / `deadnix` / `statix` + targeted `nix eval`, up to `nix flake check` / `nixos-rebuild dry-build` / `nix-check-all`) before finishing or recommending a rebuild.
+   - **Scripts**: Validate modified scripts in `nix-system-config/scripts/` before finishing — run `ruff check` and `basedpyright` (in `standard` mode; zero errors/warnings) on Python scripts, and `bash -n` (plus `shellcheck` when available) on shell scripts.
 5. **`pipe-operators`**: Enabled globally in `system-common.nix`; `|>` is available across all Nix expressions.
 
 ## 8. User Environment & Shell Conventions
