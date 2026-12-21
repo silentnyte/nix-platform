@@ -36,6 +36,7 @@ For exhaustive flag recipes, JSON schema keys, log formats, and `_logs/` layout,
 - **Never loop `parse-logs -s <svc>` one service at a time**; use `--source containers --show-clean` or a regex `-s "svc1|svc2|svc3"`.
 - **Use `-f detailed` for full messages** (`summary` truncates at 300 chars; avoids `sed`/`head`/`tail`).
 - **Check log freshness from `Time Range Scanned`** in `summary`/`detailed` output rather than running `ls -l` or `head`/`tail`.
+- **`m1s` clock resets on every reboot**: Early-boot log timestamps on `m1s` will look wrong until network time sync completes, which can skew `Time Range Scanned` and cause `--since` to filter out boot entries. Omit `--since` when inspecting `m1s` boot/reboot logs, and expect a timestamp jump once time sync succeeds.
 - **Trace `INFO` events with `-l all --no-dedup`** instead of `rg`.
 
 ## Common Workflows
