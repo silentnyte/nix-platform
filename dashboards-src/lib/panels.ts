@@ -1,0 +1,522 @@
+import * as cog from '@grafana/grafana-foundation-sdk/cog';
+import * as common from '@grafana/grafana-foundation-sdk/common';
+import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
+import * as loki from '@grafana/grafana-foundation-sdk/loki';
+import * as logs from '@grafana/grafana-foundation-sdk/logs';
+import * as prometheus from '@grafana/grafana-foundation-sdk/prometheus';
+import * as stat from '@grafana/grafana-foundation-sdk/stat';
+import * as table from '@grafana/grafana-foundation-sdk/table';
+import * as timeseries from '@grafana/grafana-foundation-sdk/timeseries';
+import * as bargauge from '@grafana/grafana-foundation-sdk/bargauge';
+import { FieldOverrideSpec, PALETTE, fixedFieldColor, singleColorThresholds } from './palette';
+import { LOKI_DS, PROMETHEUS_DS } from './registry';
+
+export type AnyPanelBuilder = cog.Builder<dashboard.Panel>;
+export type AnyQueryBuilder = cog.Builder<cog.Dataquery>;
+
+/** Loki range query builder (for timelines and log streams). */
+export function lokiRangeQuery(expr: string, legendFormat?: string, refId = 'A'): loki.DataqueryBuilder {
+  const q = new loki.DataqueryBuilder()
+    .datasource(LOKI_DS)
+    .expr(expr)
+    .editorMode(loki.QueryEditorMode.Code)
+    .queryType('range')
+    .direction(loki.LokiQueryDirection.Backward)
+    .refId(refId);
+  if (legendFormat !== undefined) {
+    q.legendFormat(legendFormat);
+  }
+  return q;
+}
+
+/** Loki instant query builder (for accurate [$__range] KPI stats and top-N breakdowns). */
+export function lokiInstantQuery(expr: string, legendFormat?: string, refId = 'A'): loki.DataqueryBuilder {
+  const q = new loki.DataqueryBuilder()
+    .datasource(LOKI_DS)
+    .expr(expr)
+    .editorMode(loki.QueryEditorMode.Code)
+    .queryType('instant')
+    .instant(true)
+    .direction(loki.LokiQueryDirection.Backward)
+    .refId(refId);
+  if (legendFormat !== undefined) {
+    q.legendFormat(legendFormat);
+  }
+  return q;
+}
+
+/** Prometheus range query builder. */
+export function promRangeQuery(expr: string, legendFormat?: string, refId = 'A'): prometheus.DataqueryBuilder {
+  const q = new prometheus.DataqueryBuilder()
+    .datasource(PROMETHEUS_DS)
+    .expr(expr)
+    .editorMode(prometheus.QueryEditorMode.Code)
+    .range()
+    .refId(refId);
+  if (legendFormat !== undefined) {
+    q.legendFormat(legendFormat);
+  }
+  return q;
+}
+
+/** Prometheus instant query builder. */
+export function promInstantQuery(expr: string, legendFormat?: string, refId = 'A'): prometheus.DataqueryBuilder {
+  const q = new prometheus.DataqueryBuilder()
+    .datasource(PROMETHEUS_DS)
+    .expr(expr)
+    .editorMode(prometheus.QueryEditorMode.Code)
+    .instant()
+    .refId(refId);
+  if (legendFormat !== undefined) {
+    q.legendFormat(legendFormat);
+  }
+  return q;
+}
+
+export interface KpiStatOptions {
+  title: string;
+  description?: string;
+  target: AnyQueryBuilder;
+  datasource?: common.DataSourceRef;
+  unit?: string;
+  decimals?: number;
+  min?: number;
+  max?: number;
+  /** Optional cap on sparkline buckets (applied only when graphMode is Area and set). */
+  maxDataPoints?: number;
+  noValue?: string;
+  color?: string;
+  thresholds?: dashboard.ThresholdsConfigBuilder;
+  /** Reducer calculation across points (defaults to "lastNotNull"). */
+  calc?: string;
+  /** Whether to draw a background area sparkline behind the KPI value (defaults to None for exact instant stats). */
+  graphMode?: common.BigValueGraphMode;
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+}
+
+/** Band 1 KPI Stat panel (exact instant stat by default; optional background area sparkline for range queries). */
+export function kpiStatPanel(opts: KpiStatOptions): stat.PanelBuilder {
+  const unit = opts.unit ?? 'short';
+  const graphMode = opts.graphMode ?? common.BigValueGraphMode.None;
+  const p = new stat.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .withTarget(opts.target)
+    .unit(unit)
+    .noValue(opts.noValue ?? (unit === 'percent' ? '0%' : '0'))
+    .colorMode(common.BigValueColorMode.Value)
+    .graphMode(graphMode)
+    .justifyMode(common.BigValueJustifyMode.Auto)
+    .textMode(common.BigValueTextMode.Auto)
+    .wideLayout(true)
+    .orientation(common.VizOrientation.Horizontal)
+    .reduceOptions(
+      new common.ReduceDataOptionsBuilder()
+        .calcs([opts.calc ?? 'lastNotNull'])
+        .fields('')
+        .values(false),
+    )
+    .thresholds(opts.thresholds ?? singleColorThresholds(opts.color ?? PALETTE.ok));
+
+  if (opts.maxDataPoints !== undefined) {
+    p.maxDataPoints(opts.maxDataPoints);
+  }
+
+  // Bound percentage sparklines to 0..100 so peaks stay low below the headline value
+  if (opts.min !== undefined) {
+    p.min(opts.min);
+  } else if (unit === 'percent') {
+    p.min(0);
+  }
+  if (opts.max !== undefined) {
+    p.max(opts.max);
+  } else if (unit === 'percent') {
+    p.max(100);
+  }
+
+  if (opts.description) p.description(opts.description);
+  if (opts.decimals !== undefined) p.decimals(opts.decimals);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+export interface TimeSeriesOptions {
+  title: string;
+  description?: string;
+  targets: AnyQueryBuilder[];
+  datasource?: common.DataSourceRef;
+  unit?: string;
+  decimals?: number;
+  axisLabel?: string;
+  /** Cap bar/line time buckets (defaults to 60 -> 1m buckets on 1h windows, scales cleanly on longer ranges). */
+  maxDataPoints?: number;
+  /** Stack bars/series (defaults to true on stackedBarTimeSeriesPanel, false on lineTimeSeriesPanel). */
+  stacked?: boolean;
+  /** Fill opacity (0-100) for line/area series (defaults to 45 when stacked, 10 otherwise). */
+  fillOpacity?: number;
+  /** Explicit Y-axis minimum (defaults to 0 when logScale is false). */
+  min?: number;
+  /** Explicit Y-axis maximum (e.g. 100 for stacked 0-100% saturation panels). */
+  max?: number;
+  /** Use Logarithmic (base 10) Y-axis scale to keep baselines readable during burst spikes. */
+  logScale?: boolean;
+  overrides?: FieldOverrideSpec[];
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+  legendPlacement?: common.LegendPlacement;
+  legendCalcs?: string[];
+  /** Optional legend column display name to sort descending by (e.g. "Mean", "Last *", "Max"). */
+  legendSortBy?: string;
+}
+
+/** Band 2 bar time series panel (stacked by default; supports unstacked + log10 for bursty rates). */
+export function stackedBarTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBuilder {
+  const isStacked = opts.stacked ?? !opts.logScale;
+  const legendCalcs = opts.legendCalcs ?? ['sum'];
+  const legend = new common.VizLegendOptionsBuilder()
+    .showLegend(true)
+    .displayMode(common.LegendDisplayMode.Table)
+    .placement(opts.legendPlacement ?? common.LegendPlacement.Right)
+    .calcs(legendCalcs);
+  if (legendCalcs.includes('sum')) {
+    legend.sortBy('Total').sortDesc(true);
+  }
+
+  const p = new timeseries.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .targets(opts.targets)
+    .unit(opts.unit ?? 'short')
+    .maxDataPoints(opts.maxDataPoints ?? 60)
+    .drawStyle(common.GraphDrawStyle.Bars)
+    .fillOpacity(85)
+    .lineWidth(0)
+    .barWidthFactor(0.85)
+    .showPoints(common.VisibilityMode.Never)
+    .stacking(
+      new common.StackingConfigBuilder()
+        .mode(isStacked ? common.StackingMode.Normal : common.StackingMode.None)
+        .group('A'),
+    )
+    .tooltip(new common.VizTooltipOptionsBuilder().mode(common.TooltipDisplayMode.Multi).sort(common.SortOrder.Descending))
+    .legend(legend);
+
+  if (opts.logScale) {
+    p.scaleDistribution(new common.ScaleDistributionConfigBuilder().type(common.ScaleDistribution.Log).log(10));
+  } else {
+    p.min(0);
+  }
+
+  if (opts.description) p.description(opts.description);
+  if (opts.decimals !== undefined) p.decimals(opts.decimals);
+  if (opts.axisLabel) p.axisLabel(opts.axisLabel);
+  if (opts.overrides?.length) p.overrides(opts.overrides);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+/** Line / stacked-area time series panel (rates, latency, CPU/RAM saturation, network/disk I/O). */
+export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBuilder {
+  const isStacked = opts.stacked ?? false;
+  const legend = new common.VizLegendOptionsBuilder()
+    .showLegend(true)
+    .displayMode(common.LegendDisplayMode.Table)
+    .placement(opts.legendPlacement ?? common.LegendPlacement.Right)
+    .calcs(opts.legendCalcs ?? ['mean', 'max']);
+  if (opts.legendSortBy) {
+    legend.sortBy(opts.legendSortBy).sortDesc(true);
+  }
+
+  const p = new timeseries.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .targets(opts.targets)
+    .unit(opts.unit ?? 'short')
+    .drawStyle(common.GraphDrawStyle.Line)
+    .lineWidth(isStacked ? 1 : 2)
+    .fillOpacity(opts.fillOpacity ?? (isStacked ? 45 : 10))
+    .showPoints(common.VisibilityMode.Never)
+    .stacking(
+      new common.StackingConfigBuilder()
+        .mode(isStacked ? common.StackingMode.Normal : common.StackingMode.None)
+        .group('A'),
+    )
+    .tooltip(new common.VizTooltipOptionsBuilder().mode(common.TooltipDisplayMode.Multi).sort(common.SortOrder.Descending))
+    .legend(legend);
+
+  if (opts.maxDataPoints !== undefined) {
+    p.maxDataPoints(opts.maxDataPoints);
+  } else if ((opts.datasource ?? LOKI_DS).type === 'loki') {
+    p.maxDataPoints(60);
+  }
+
+  if (opts.logScale) {
+    p.scaleDistribution(new common.ScaleDistributionConfigBuilder().type(common.ScaleDistribution.Log).log(10));
+  } else if (opts.min !== undefined) {
+    p.min(opts.min);
+  } else {
+    p.min(0);
+  }
+  if (opts.max !== undefined) {
+    p.max(opts.max);
+  }
+
+  if (opts.description) p.description(opts.description);
+  if (opts.decimals !== undefined) p.decimals(opts.decimals);
+  if (opts.axisLabel) p.axisLabel(opts.axisLabel);
+  if (opts.overrides?.length) p.overrides(opts.overrides);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+/** Band 3 multi-line Top-N time series with sorted Table legend (Total/Max) and click-to-filter series links. */
+export function rankedLineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBuilder {
+  const p = new timeseries.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .targets(opts.targets)
+    .unit(opts.unit ?? 'short')
+    .decimals(opts.decimals ?? 0)
+    .min(0)
+    .drawStyle(common.GraphDrawStyle.Line)
+    .lineWidth(2)
+    .fillOpacity(8)
+    .showPoints(common.VisibilityMode.Never)
+    .tooltip(new common.VizTooltipOptionsBuilder().mode(common.TooltipDisplayMode.Multi).sort(common.SortOrder.Descending))
+    .legend(
+      new common.VizLegendOptionsBuilder()
+        .showLegend(true)
+        .displayMode(common.LegendDisplayMode.Table)
+        .placement(opts.legendPlacement ?? common.LegendPlacement.Bottom)
+        .calcs(['sum', 'max'])
+        .sortBy('Total')
+        .sortDesc(true),
+    );
+
+  if (opts.maxDataPoints !== undefined) p.maxDataPoints(opts.maxDataPoints);
+  if (opts.description) p.description(opts.description);
+  if (opts.axisLabel) p.axisLabel(opts.axisLabel);
+  if (opts.overrides?.length) p.overrides(opts.overrides);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+export interface RankedBarGaugeOptions {
+  title: string;
+  description?: string;
+  target: AnyQueryBuilder;
+  datasource?: common.DataSourceRef;
+  unit?: string;
+  color?: string;
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+}
+
+/** Band 3 horizontal ranked bar gauge (click-to-filter top offenders). */
+export function rankedBarGaugePanel(opts: RankedBarGaugeOptions): bargauge.PanelBuilder {
+  const p = new bargauge.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .withTarget(opts.target)
+    .unit(opts.unit ?? 'short')
+    .decimals(0)
+    .min(0)
+    .noValue('0')
+    .colorScheme(fixedFieldColor(opts.color ?? PALETTE.ok))
+    .displayMode(common.BarGaugeDisplayMode.Basic)
+    .valueMode(common.BarGaugeValueMode.Color)
+    .namePlacement(common.BarGaugeNamePlacement.Auto)
+    .orientation(common.VizOrientation.Horizontal)
+    .showUnfilled(true)
+    .reduceOptions(
+      new common.ReduceDataOptionsBuilder()
+        .calcs(['lastNotNull'])
+        .fields('')
+        .values(false),
+    );
+
+  if (opts.description) p.description(opts.description);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+export interface RankedTableColumn {
+  /** Source field name from labelsToFields (e.g. "question", "Value", "Value #A", "Value #B"). */
+  field: string;
+  /** Display header name (e.g. "Domain", "Count", "Errors"). */
+  header: string;
+  /** Optional fixed column width in pixels. */
+  width?: number;
+  /** Optional Grafana unit (e.g. "ms", "short"). */
+  unit?: string;
+  /** Optional decimal places. */
+  decimals?: number;
+  /** Optional display value when an outer-joined cell is null (e.g. "0"). */
+  noValue?: string;
+  /** Optional column-level thresholds (for color-background badges or gauge cells). */
+  thresholds?: dashboard.ThresholdsConfigBuilder;
+  /** Optional value mappings (e.g. container state codes or up=1/0 -> UP/DOWN). */
+  mappings?: dashboard.ValueMapping[];
+  /** Optional cell display mode (e.g. ColorBackground, Gauge, GradientGauge). */
+  cellDisplayMode?: common.TableCellDisplayMode;
+  /** Optional column-scoped click-to-filter or drilldown DataLinks. */
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+}
+
+export interface RankedTableOptions {
+  title: string;
+  description?: string;
+  /** Single query target (mutually exclusive with `targets`). */
+  target?: AnyQueryBuilder;
+  /** Multiple instant query targets merged by shared label columns (e.g. Errors #A + Warnings #B). */
+  targets?: AnyQueryBuilder[];
+  datasource?: common.DataSourceRef;
+  columns: readonly RankedTableColumn[];
+  /** Column header to sort descending by (defaults to "Count" if present; pass false to disable default sort). */
+  sortByHeader?: string | false;
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+}
+
+/**
+ * Band 3 ranked breakdown table for single- or multi-target instant Loki/PromQL aggregations.
+ * Applies `labelsToFields` -> `merge` -> `organize` cleanly and sorts descending by `sortByHeader`.
+ * Disables both column-header filter icons (`custom.filterable = false`) and cell-hover
+ * Loki Ad-Hoc Filter buttons (`fieldConfig.defaults.filterable = false` + all-fields override)
+ * because Loki ad-hoc filters target indexed stream labels only (breaking Structured Metadata);
+ * uses explicit 1-click DataLinks per column instead.
+ */
+export function rankedTablePanel(opts: RankedTableOptions): AnyPanelBuilder {
+  const queryTargets = opts.targets ?? (opts.target ? [opts.target] : []);
+  if (queryTargets.length === 0) {
+    throw new Error(`rankedTablePanel "${opts.title}" requires either target or targets`);
+  }
+
+  const indexByName: Record<string, number> = {};
+  const renameByName: Record<string, string> = {};
+  const overrides: FieldOverrideSpec[] = [
+    // Explicitly override frame-level filterable=true from Loki so cell-hover [filter+]/[filter-] buttons stay hidden
+    {
+      matcher: { id: 'byRegexp', options: '/.*/' },
+      properties: [{ id: 'filterable', value: false }],
+    },
+  ];
+
+  opts.columns.forEach((col, idx) => {
+    indexByName[col.field] = idx;
+    renameByName[col.field] = col.header;
+    if (col.field === 'Value') {
+      indexByName['Value #A'] = idx;
+      renameByName['Value #A'] = col.header;
+    }
+    const props: dashboard.DynamicConfigValue[] = [];
+    if (col.width !== undefined) {
+      props.push({ id: 'custom.width', value: col.width });
+    }
+    if (col.unit !== undefined) {
+      props.push({ id: 'unit', value: col.unit });
+    }
+    if (col.decimals !== undefined) {
+      props.push({ id: 'decimals', value: col.decimals });
+    }
+    if (col.noValue !== undefined) {
+      props.push({ id: 'noValue', value: col.noValue });
+    }
+    if (col.thresholds) {
+      props.push({ id: 'thresholds', value: col.thresholds.build() });
+    }
+    if (col.mappings?.length) {
+      props.push({ id: 'mappings', value: col.mappings });
+    }
+    if (col.cellDisplayMode !== undefined) {
+      props.push({ id: 'custom.cellOptions', value: { type: col.cellDisplayMode } });
+    }
+    if (col.dataLinks?.length) {
+      props.push({ id: 'links', value: col.dataLinks.map((l) => l.build()) });
+    }
+    if (props.length > 0) {
+      overrides.push({
+        matcher: { id: 'byName', options: col.header },
+        properties: props,
+      });
+    }
+  });
+
+  const resolvedSortHeader =
+    opts.sortByHeader === false
+      ? undefined
+      : (opts.sortByHeader ?? (opts.columns.some((c) => c.header === 'Count') ? 'Count' : undefined));
+
+  const p = new table.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? LOKI_DS)
+    .targets(queryTargets)
+    .cellHeight(common.TableCellHeight.Sm)
+    .showHeader(true)
+    .filterable(false)
+    .transformations([
+      { id: 'labelsToFields', options: { mode: 'columns' } },
+      { id: 'merge', options: {} },
+      {
+        id: 'organize',
+        options: {
+          excludeByName: { Time: true },
+          indexByName,
+          renameByName,
+        },
+      },
+    ]);
+
+  if (resolvedSortHeader) {
+    p.sortBy([
+      new common.TableSortByFieldStateBuilder()
+        .displayName(resolvedSortHeader)
+        .desc(true),
+    ]);
+  }
+
+  if (opts.description) p.description(opts.description);
+  if (overrides.length) p.overrides(overrides);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+
+  return {
+    build() {
+      const built = p.build();
+      if (built.fieldConfig?.defaults) {
+        built.fieldConfig.defaults.filterable = false;
+      }
+      return built;
+    },
+  };
+}
+
+export interface ModernLogsPanelOptions {
+  title: string;
+  expr: string;
+  prettifyLogMessage?: boolean;
+  wrapLogMessage?: boolean;
+  showLabels?: boolean;
+  maxLines?: number;
+}
+
+/** Band 4 Grafana 13 synchronized modern Logs panel with Structured Metadata sidebar drawer. */
+export function modernLogsPanel(opts: ModernLogsPanelOptions): logs.PanelBuilder {
+  const query = lokiRangeQuery(opts.expr);
+  if (opts.maxLines !== undefined) {
+    query.maxLines(opts.maxLines);
+  }
+
+  return new logs.PanelBuilder()
+    .title(opts.title)
+    .datasource(LOKI_DS)
+    .withTarget(query)
+    .enableLogDetails(true)
+    .enableInfiniteScrolling(true)
+    .showControls(true)
+    .showTime(true)
+    .showLabels(opts.showLabels ?? false)
+    .showCommonLabels(false)
+    .wrapLogMessage(opts.wrapLogMessage ?? true)
+    .prettifyLogMessage(opts.prettifyLogMessage ?? false)
+    .syntaxHighlighting(true)
+    .detailsMode('sidebar')
+    .sortOrder(common.LogsSortOrder.Descending)
+    .dedupStrategy(common.LogsDedupStrategy.None);
+}

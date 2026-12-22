@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import * as common from '@grafana/grafana-foundation-sdk/common';
+import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
+import { buildLogDashboard, buildMetricsDashboard } from './contract';
+import { clickToFilterLink, drilldownLink } from './links';
+import { PALETTE, negateYByName, percentThresholds, severityOverrides, severityThresholds } from './palette';
+import {
+  kpiStatPanel,
+  lineTimeSeriesPanel,
+  lokiInstantQuery,
+  lokiRangeQuery,
+  promInstantQuery,
+  promRangeQuery,
+  rankedBarGaugePanel,
+  rankedTablePanel,
+  stackedBarTimeSeriesPanel,
+} from './panels';
+import { PROMETHEUS_DS } from './registry';
+import { validateDashboard } from './validate';
+import { lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from './variables';
+
+// 1. Smoke-test Log Suite 4-band contract using registered UID "logs-system"
+const sampleLogDash = buildLogDashboard({
+  uid: 'logs-system',
+  title: 'Logs — System & Containers',
+  description: 'Smoke test dashboard',
+  domain: 'system',
+  variables: [
+    lokiQueryVar({ name: 'instance', label: 'Host', lokiLabel: 'instance', stream: '{instance=~".+"}' }),
+    lokiQueryVar({ name: 'service_name', label: 'Service', lokiLabel: 'service_name', stream: '{instance=~"$instance"}' }),
+    searchTextBoxVar(),
+  ],
+  kpis: [
+    kpiStatPanel({ title: 'Total Lines', target: lokiInstantQuery('sum(count_over_time({instance=~"$instance"}[$__range]))') }),
+    kpiStatPanel({
+      title: 'Errors',
+      target: lokiInstantQuery('sum(count_over_time({instance=~"$instance", level="error"}[$__range]))'),
+      thresholds: severityThresholds(1, 10),
+    }),
+    kpiStatPanel({ title: 'Warnings', target: lokiInstantQuery('sum(count_over_time({instance=~"$instance", level="warn"}[$__range]))'), color: PALETTE.warn }),
+    kpiStatPanel({ title: 'Error Ratio', target: lokiInstantQuery('0'), unit: 'percent' }),
+  ],
+  primaryChart: stackedBarTimeSeriesPanel({
+    title: 'Volume by Level',
+    targets: [lokiRangeQuery('sum by (level) (count_over_time({instance=~"$instance"}[$__interval]))', '{{level}}')],
+    overrides: severityOverrides(),
+  }),
+  secondaryChart: lineTimeSeriesPanel({
+    title: 'Error Rate by Host',
+    targets: [lokiRangeQuery('sum by (instance) (rate({instance=~"$instance", level="error"}[$__interval]))', '{{instance}}')],
+  }),
+  breakdowns: [
+    rankedBarGaugePanel({
+      title: 'Top Services',
+      target: lokiInstantQuery('topk(10, sum by (service_name) (count_over_time({instance=~"$instance"}[$__range])))', '{{service_name}}'),
+      dataLinks: [
+        clickToFilterLink({
+          title: 'Filter by service',
+          variable: 'service_name',
+          source: 'label',
+          key: 'service_name',
+          preserveVars: ['instance', 'search'],
+        }),
+      ],
+    }),
+    rankedBarGaugePanel({
+      title: 'Top Error Services',
+      color: PALETTE.error,
+      target: lokiInstantQuery('topk(10, sum by (service_name) (count_over_time({instance=~"$instance", level="error"}[$__range])))', '{{service_name}}'),
+    }),
+    rankedTablePanel({
+      title: 'Volume by Host',
+      target: lokiInstantQuery('sum by (instance) (count_over_time({instance=~"$instance"}[$__range]))'),
+      columns: [
+        { field: 'instance', header: 'Host' },
+        { field: 'Value', header: 'Count', width: 90 },
+      ],
+      dataLinks: [
+        clickToFilterLink({
+          title: 'Filter by host',
+          variable: 'instance',
+          source: 'field',
+          key: 'Host',
+          preserveVars: ['service_name', 'search'],
+        }),
+      ],
+    }),
+  ],
+  logQuery: '{instance=~"$instance"} |~ "(?i)$search"',
+});
+
+const logCheck = validateDashboard(sampleLogDash);
+assert.equal(logCheck.valid, true, `Log dashboard validation failed: ${logCheck.errors.join('; ')}`);
+assert.equal(sampleLogDash.panels?.length, 12, 'Expected 4 KPIs + 2 charts + 2 rows + 3 breakdowns + 1 logs = 12 panels');
+assert.equal(sampleLogDash.links?.length, 3, 'Expected 2 sibling log links + 1 All Suites dropdown = 3 links');
+
+// 2. Verify negative validator checks (overlap, legacy vars, override __all_variables, collapsed row overlap)
+const brokenDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+brokenDash.panels![1]!.gridPos = { x: 0, y: 0, w: 6, h: 4 }; // Overlaps panel 0
+const overlapCheck = validateDashboard(brokenDash);
+assert.equal(overlapCheck.valid, false, 'Expected overlap validator to fail');
+assert.ok(overlapCheck.errors.some((e) => e.includes('Grid overlap')), 'Expected Grid overlap error message');
+
+const legacyVarDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+(legacyVarDash.panels![0] as dashboard.Panel).targets![0] = promInstantQuery('node_load1{instance="$node"}').build();
+const legacyCheck = validateDashboard(legacyVarDash);
+assert.equal(legacyCheck.valid, false, 'Expected legacy variable check to fail');
+assert.ok(legacyCheck.errors.some((e) => e.includes('$node')), 'Expected $node legacy variable error');
+
+const badOverrideLinkDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+const tablePanel = badOverrideLinkDash.panels!.find((p) => p.type === 'table') as dashboard.Panel;
+tablePanel.fieldConfig!.overrides.push({
+  matcher: { id: 'byName', options: 'Host' },
+  properties: [{ id: 'links', value: [{ title: 'Bad link', url: '/d/logs-system?${__all_variables}' }] }],
+});
+const overrideLinkCheck = validateDashboard(badOverrideLinkDash);
+assert.equal(overrideLinkCheck.valid, false, 'Expected override link __all_variables check to fail');
+assert.ok(overrideLinkCheck.errors.some((e) => e.includes('${__all_variables}')), 'Expected __all_variables error');
+
+// 3. Smoke-test Metrics archetype (Waves 2-3 readiness: collapsed rows, drilldownLink, stacked/negateY, table badges)
+const containerLogsLink = drilldownLink({
+  title: 'View container logs',
+  targetUid: 'logs-system',
+  setVars: {
+    log_source: { source: 'static', value: 'container' },
+    service_name: { source: 'field', key: 'Container' },
+  },
+  preserveVars: ['instance', 'service_name'],
+}).build();
+assert.equal(
+  containerLogsLink.url,
+  '/d/logs-system?${__url_time_range}&${instance:queryparam}&var-log_source=container&var-service_name=${__data.fields.Container:percentencode}',
+);
+
+const sampleMetricsDash = buildMetricsDashboard({
+  uid: 'logs-traefik',
+  title: 'Metrics Smoke Test',
+  description: 'Verifies Waves 2-3 metrics builder',
+  domain: 'traefik',
+  variables: [
+    prometheusQueryVar({ name: 'instance', label: 'Host', query: 'label_values(up, instance)' }),
+  ],
+  kpis: [
+    {
+      w: 12,
+      panel: kpiStatPanel({
+        title: 'Targets Up',
+        datasource: PROMETHEUS_DS,
+        target: promInstantQuery('sum(up{instance=~"$instance"})'),
+      }),
+    },
+    {
+      w: 12,
+      panel: kpiStatPanel({
+        title: 'CPU %',
+        datasource: PROMETHEUS_DS,
+        target: promRangeQuery('100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle", instance=~"$instance"}[$__rate_interval])))'),
+        unit: 'percent',
+        graphMode: common.BigValueGraphMode.Area,
+        thresholds: percentThresholds(75, 90),
+      }),
+    },
+  ],
+  sections: [
+    {
+      title: 'Collapsed Details',
+      collapsed: true,
+      panels: [
+        {
+          w: 12,
+          h: 8,
+          panel: lineTimeSeriesPanel({
+            title: 'CPU Breakdown',
+            datasource: PROMETHEUS_DS,
+            stacked: true,
+            max: 100,
+            unit: 'percent',
+            targets: [promRangeQuery('sum by (mode) (rate(node_cpu_seconds_total{instance=~"$instance"}[$__rate_interval]))', '{{mode}}')],
+          }),
+        },
+        {
+          w: 12,
+          h: 8,
+          panel: lineTimeSeriesPanel({
+            title: 'Network I/O',
+            datasource: PROMETHEUS_DS,
+            overrides: [negateYByName('TX')],
+            targets: [
+              promRangeQuery('rate(node_network_receive_bytes_total{instance=~"$instance"}[$__rate_interval])', 'RX', 'A'),
+              promRangeQuery('rate(node_network_transmit_bytes_total{instance=~"$instance"}[$__rate_interval])', 'TX', 'B'),
+            ],
+          }),
+        },
+      ],
+    },
+    {
+      title: 'Traffic & Status',
+      panels: [
+        {
+          w: 24,
+          h: 8,
+          panel: rankedTablePanel({
+            title: 'Containers',
+            datasource: PROMETHEUS_DS,
+            target: promInstantQuery('podman_container_state{instance=~"$instance"}'),
+            sortByHeader: false,
+            columns: [
+              {
+                field: 'name',
+                header: 'Container',
+                dataLinks: [
+                  drilldownLink({
+                    title: 'View logs',
+                    targetUid: 'logs-system',
+                    setVars: {
+                      log_source: { source: 'static', value: 'container' },
+                      service_name: { source: 'field', key: 'Container' },
+                    },
+                    preserveVars: ['instance'],
+                  }),
+                ],
+              },
+              {
+                field: 'Value',
+                header: 'State',
+                cellDisplayMode: common.TableCellDisplayMode.ColorBackground,
+                thresholds: percentThresholds(75, 90),
+                mappings: [{ type: dashboard.MappingType.ValueToText, options: { '2': { text: 'running', color: PALETTE.ok } } }],
+              },
+            ],
+          }),
+        },
+      ],
+    },
+  ],
+});
+const metricsCheck = validateDashboard(sampleMetricsDash);
+assert.equal(metricsCheck.valid, true, `Metrics dashboard validation failed: ${metricsCheck.errors.join('; ')}`);
+
+// Verify collapsed row did NOT advance parent cursorY past rowY + 1 (KPIs occupy y=0..3, collapsed row at y=4, next row at y=5)
+const collapsedRow = sampleMetricsDash.panels!.find((p) => p.type === 'row' && p.title === 'Collapsed Details') as dashboard.RowPanel;
+const nextRow = sampleMetricsDash.panels!.find((p) => p.type === 'row' && p.title === 'Traffic & Status') as dashboard.RowPanel;
+assert.equal(collapsedRow.gridPos?.y, 4, 'Expected collapsed row at y=4');
+assert.equal(nextRow.gridPos?.y, 5, 'Expected row after collapsed section at y=5 (no vertical gap)');
+
+// Verify collapsed-row child overlap detection
+const badCollapsedDash = JSON.parse(JSON.stringify(sampleMetricsDash)) as typeof sampleMetricsDash;
+const badRow = badCollapsedDash.panels!.find((p) => p.type === 'row' && p.title === 'Collapsed Details') as dashboard.RowPanel;
+badRow.panels![1]!.gridPos = { x: 0, y: 5, w: 12, h: 8 };
+const collapsedOverlapCheck = validateDashboard(badCollapsedDash);
+assert.equal(collapsedOverlapCheck.valid, false, 'Expected collapsed row child overlap validator to fail');
+assert.ok(collapsedOverlapCheck.errors.some((e) => e.includes('collapsed row')), 'Expected collapsed row overlap error');
+
+console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator negative tests, Metrics archetype & collapsed rows).');
