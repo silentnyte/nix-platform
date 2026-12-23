@@ -9,6 +9,7 @@ import {
   lineTimeSeriesPanel,
   lokiInstantQuery,
   lokiRangeQuery,
+  promHeatmapPanel,
   promInstantQuery,
   promRangeQuery,
   rankedBarGaugePanel,
@@ -18,7 +19,7 @@ import {
 } from './panels';
 import { PROMETHEUS_DS } from './registry';
 import { validateDashboard } from './validate';
-import { lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from './variables';
+import { constantVar, lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from './variables';
 
 // 1. Smoke-test Log Suite 4-band contract using registered UID "logs-system"
 const sampleLogDash = buildLogDashboard({
@@ -301,11 +302,21 @@ const atEndDash = JSON.parse(JSON.stringify(sampleMetricsDash)) as typeof sample
 ).build();
 assert.equal(validateDashboard(atEndDash).valid, true, 'Expected PromQL @ end() + topk() to pass structural validation');
 
-// 6. Verify stateTimelinePanel helper builds valid panel config
+// 6. Verify stateTimelinePanel, promHeatmapPanel, and constantVar helpers
 const timeline = stateTimelinePanel({
   title: 'Tunnel State',
   targets: [promRangeQuery('newt_websocket_connected{instance=~"$instance"}', '{{instance}}')],
 }).build();
 assert.equal(timeline.type, 'state-timeline', 'Expected state-timeline panel type');
 
-console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator structural checks, link cardinality, Metrics archetype & collapsed rows).');
+const hm = promHeatmapPanel({
+  title: 'Latency Heatmap',
+  expr: 'sum by (le) (increase(blocky_request_duration_seconds_bucket{instance=~"$instance"}[$__rate_interval]))',
+}).build();
+assert.equal(hm.type, 'heatmap', 'Expected heatmap panel type');
+
+const cVar = constantVar('blocky_url', 'https://blocky.example.com').build();
+assert.equal(cVar.type, 'constant', 'Expected constant variable type');
+assert.equal(cVar.query, 'https://blocky.example.com', 'Expected constant variable query value');
+
+console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator structural checks, link cardinality, Metrics archetype & Wave 3 helpers).');

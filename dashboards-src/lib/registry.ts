@@ -48,7 +48,7 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     shortTitle: 'Traefik Access',
     suite: 'logs',
     outputPath: 'nix-quadlet-stacks/quadlet-stacks/traefik/grafana_access_log_suite_dashboard.json',
-    companionUids: ['traefik-metrics'],
+    companionUids: ['metrics-traefik'],
     instanceVarMode: 'multi',
   },
   {
@@ -57,7 +57,7 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     shortTitle: 'Blocky DNS',
     suite: 'logs',
     outputPath: 'nix-quadlet-stacks/quadlet-stacks/blocky/grafana_query_log_suite_dashboard.json',
-    companionUids: ['blocky'],
+    companionUids: ['metrics-blocky'],
     instanceVarMode: 'multi',
   },
   // Wave 2: Infrastructure Metrics Suite
@@ -88,13 +88,56 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     companionUids: ['logs-system'],
     instanceVarMode: 'multi',
   },
+  // Wave 3: Application Metrics Suite
+  {
+    uid: 'metrics-traefik',
+    title: 'Metrics — Traefik',
+    shortTitle: 'Traefik',
+    suite: 'apps',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/traefik/grafana_metrics_suite_dashboard.json',
+    companionUids: ['logs-traefik'],
+    instanceVarMode: 'multi',
+  },
+  {
+    uid: 'metrics-blocky',
+    title: 'Metrics — Blocky DNS',
+    shortTitle: 'Blocky DNS',
+    suite: 'apps',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/blocky/grafana_metrics_suite_dashboard.json',
+    companionUids: ['logs-blocky'],
+    instanceVarMode: 'multi',
+  },
+  {
+    uid: 'metrics-crowdsec',
+    title: 'Metrics — CrowdSec',
+    shortTitle: 'CrowdSec',
+    suite: 'apps',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/crowdsec/grafana_metrics_suite_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'multi',
+  },
+  {
+    uid: 'metrics-ntfy',
+    title: 'Metrics — ntfy',
+    shortTitle: 'ntfy',
+    suite: 'apps',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/ntfy/grafana_metrics_suite_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'multi',
+  },
+  {
+    uid: 'metrics-pangolin',
+    title: 'Metrics — Pangolin Newt',
+    shortTitle: 'Pangolin Newt',
+    suite: 'apps',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/pangolin-newt/grafana_metrics_suite_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'multi',
+  },
 ];
 
-/** Existing (non-suite) companion dashboards linked from Wave 1 log dashboards until Waves 2-3 replace them. */
-export const LEGACY_COMPANIONS: Record<string, { title: string; instanceVarMode?: InstanceVarMode }> = {
-  'traefik-metrics': { title: 'Traefik Metrics', instanceVarMode: 'multi' },
-  blocky: { title: 'Blocky Metrics & Controls' },
-};
+/** Existing (non-suite) companion dashboards (empty once Wave 3 replaces all legacy companions). */
+export const LEGACY_COMPANIONS: Record<string, { title: string; instanceVarMode?: InstanceVarMode }> = {};
 
 export function getRegistryEntry(uid: string): DashboardRegistryEntry {
   const entry = DASHBOARD_REGISTRY.find((d) => d.uid === uid);

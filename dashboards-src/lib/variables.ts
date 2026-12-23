@@ -162,3 +162,12 @@ export function customSelectVar(cfg: CustomVarConfig): VariableBuilder {
     )
     .current({ selected: true, text: def.text, value: def.value });
 }
+
+/** Hidden constant variable (e.g. Nix-substituted external endpoint URLs). */
+export function constantVar(name: string, value: string, label?: string): VariableBuilder {
+  const b = new dashboard.ConstantVariableBuilder(name).value(value);
+  if (label) {
+    b.label(label);
+  }
+  return b;
+}

@@ -9,6 +9,7 @@ import * as statetimeline from '@grafana/grafana-foundation-sdk/statetimeline';
 import * as table from '@grafana/grafana-foundation-sdk/table';
 import * as timeseries from '@grafana/grafana-foundation-sdk/timeseries';
 import * as bargauge from '@grafana/grafana-foundation-sdk/bargauge';
+import * as heatmap from '@grafana/grafana-foundation-sdk/heatmap';
 import { FieldOverrideSpec, PALETTE, fixedFieldColor, singleColorThresholds } from './palette';
 import { LOKI_DS, PROMETHEUS_DS } from './registry';
 
@@ -88,6 +89,7 @@ export interface KpiStatOptions {
   noValue?: string;
   color?: string;
   thresholds?: dashboard.ThresholdsConfigBuilder;
+  mappings?: dashboard.ValueMapping[];
   /** Reducer calculation across points (defaults to "lastNotNull"). */
   calc?: string;
   /** Whether to draw a background area sparkline behind the KPI value (defaults to None for exact instant stats). */
@@ -137,6 +139,7 @@ export function kpiStatPanel(opts: KpiStatOptions): stat.PanelBuilder {
 
   if (opts.description) p.description(opts.description);
   if (opts.decimals !== undefined) p.decimals(opts.decimals);
+  if (opts.mappings?.length) p.mappings(opts.mappings);
   if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
   return p;
 }
@@ -551,6 +554,48 @@ export function stateTimelinePanel(opts: StateTimelineOptions): statetimeline.Pa
   if (opts.mappings?.length) p.mappings(opts.mappings);
   if (opts.noValue !== undefined) p.noValue(opts.noValue);
   if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
+}
+
+export interface PromHeatmapOptions {
+  title: string;
+  description?: string;
+  expr: string;
+  yAxisUnit?: string;
+  cellUnit?: string;
+  colorScheme?: string;
+}
+
+/** Pre-bucketed Prometheus histogram heatmap panel (`format: heatmap`, `calculate: false`). */
+export function promHeatmapPanel(opts: PromHeatmapOptions): heatmap.PanelBuilder {
+  const target = promRangeQuery(opts.expr, '{{le}}').format(prometheus.PromQueryFormat.Heatmap);
+  const p = new heatmap.PanelBuilder()
+    .title(opts.title)
+    .datasource(PROMETHEUS_DS)
+    .withTarget(target)
+    .calculate(false)
+    .color(
+      new heatmap.HeatmapColorOptionsBuilder()
+        .mode(heatmap.HeatmapColorMode.Scheme)
+        .scheme(opts.colorScheme ?? 'Spectral')
+        .scale(heatmap.HeatmapColorScale.Exponential)
+        .exponent(0.5)
+        .steps(64)
+        .reverse(false),
+    )
+    .yAxis(new heatmap.YAxisConfigBuilder().unit(opts.yAxisUnit ?? 's'))
+    .cellValues(new heatmap.CellValuesBuilder().unit(opts.cellUnit ?? 'short'))
+    .filterValues(new heatmap.FilterValueRangeBuilder().le(1e-9))
+    .showValue(common.VisibilityMode.Never)
+    .showLegend()
+    .tooltip(
+      new heatmap.HeatmapTooltipBuilder()
+        .mode(common.TooltipDisplayMode.Single)
+        .yHistogram(true)
+        .showColorScale(false),
+    );
+
+  if (opts.description) p.description(opts.description);
   return p;
 }
 
