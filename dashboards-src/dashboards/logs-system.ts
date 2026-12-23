@@ -17,7 +17,6 @@ const BASE_SELECTOR =
 const FILTERED = `${BASE_SELECTOR} |~ "(?i)$search"`;
 const FILTERED_ERR = `${BASE_SELECTOR} | level=~"emerg|alert|crit|error|err" |~ "(?i)$search"`;
 const FILTERED_WARN = `${BASE_SELECTOR} | level=~"warn|warning" |~ "(?i)$search"`;
-const FILTERED_ERR_WARN = `${BASE_SELECTOR} | level=~"emerg|alert|crit|error|err|warn|warning" |~ "(?i)$search"`;
 
 const ALL_VARS = ['instance', 'log_source', 'service_name', 'level', 'search'] as const;
 
@@ -102,8 +101,10 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
     primaryChart: stackedBarTimeSeriesPanel({
       title: 'Top 8 Services Over Time',
       description:
-        'Stacked log volume over time constrained to the 8 busiest services across the selected range (legend sorted descending by Total).',
+        "Shows services while they rank in the top 8 over the preceding range-length window. Gaps don't necessarily mean no logs.",
       targets: [
+        // Intentional [$__range] inside a range query: trailing-window top-N.
+        // Benchmarked up to 7d (worst median ~2.0s); revisit if ranges or volume grow.
         lokiRangeQuery(
           `sum by (service_name) (count_over_time(${FILTERED}[$__auto])) and on (service_name) topk(8, sum by (service_name) (count_over_time(${FILTERED}[$__range])))`,
           '{{service_name}}',
@@ -112,19 +113,28 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
       axisLabel: 'lines',
     }),
     secondaryChart: stackedBarTimeSeriesPanel({
-      title: 'Errors & Warnings by Host',
-      description: 'Stacked warning, error, and critical log count over time per host.',
-      targets: [lokiRangeQuery(`sum by (instance) (count_over_time(${FILTERED_ERR_WARN}[$__auto]))`, '{{instance}}')],
-      axisLabel: 'lines',
+      title: 'Top 8 Error+ Services Over Time',
+      description:
+        "Shows services while they rank in the top 8 for error and critical entries over the preceding range-length window. Gaps don't necessarily mean no errors.",
+      targets: [
+        // Intentional [$__range] inside a range query: trailing-window top-N.
+        // Benchmarked up to 7d (worst median ~2.0s); revisit if ranges or volume grow.
+        lokiRangeQuery(
+          `sum by (service_name) (count_over_time(${FILTERED_ERR}[$__auto])) and on (service_name) topk(8, sum by (service_name) (count_over_time(${FILTERED_ERR}[$__range])))`,
+          '{{service_name}}',
+        ),
+      ],
+      axisLabel: 'errors',
       decimals: 0,
     }),
     breakdowns: [
       rankedTablePanel({
-        title: 'Services — Errors & Warnings',
-        description: 'Error and warning counts per service. Click a service to isolate it.',
+        title: 'Services — Log Summary',
+        description: 'Error, warning, and total log counts per service. Click a service to isolate it, or click column headers to sort by Errors, Warnings, or Total.',
         targets: [
           lokiInstantQuery(`sum by (service_name) (count_over_time(${FILTERED_ERR}[$__range]))`, undefined, 'A'),
           lokiInstantQuery(`sum by (service_name) (count_over_time(${FILTERED_WARN}[$__range]))`, undefined, 'B'),
+          lokiInstantQuery(`sum by (service_name) (count_over_time(${FILTERED}[$__range]))`, undefined, 'C'),
         ],
         sortByHeader: 'Errors',
         columns: [
@@ -141,30 +151,18 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
               }),
             ],
           },
-          { field: 'Value #A', header: 'Errors', width: 80, noValue: '0' },
-          { field: 'Value #B', header: 'Warnings', width: 90, noValue: '0' },
+          { field: 'Value #A', header: 'Errors', width: 70, noValue: '0' },
+          { field: 'Value #B', header: 'Warnings', width: 80, noValue: '0' },
+          { field: 'Value #C', header: 'Total', width: 75, noValue: '0' },
         ],
       }),
       rankedTablePanel({
-        title: 'Top 15 Noisiest Services',
-        description: 'Highest total log volume across all levels. Click a service or source to filter.',
+        title: 'Volume by Source & Level',
+        description: 'Log distribution across container vs. host journal sources and severity levels. Click a source or level to filter.',
         target: lokiInstantQuery(
-          `topk(15, sum by (service_name, log_source) (count_over_time(${FILTERED}[$__range])))`,
+          `sum by (log_source, level) (count_over_time(${FILTERED}[$__range]))`,
         ),
         columns: [
-          {
-            field: 'service_name',
-            header: 'Service',
-            dataLinks: [
-              clickToFilterLink({
-                title: 'Filter by service',
-                variable: 'service_name',
-                source: 'field',
-                key: 'Service',
-                preserveVars: ALL_VARS,
-              }),
-            ],
-          },
           {
             field: 'log_source',
             header: 'Source',
@@ -175,27 +173,6 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
                 variable: 'log_source',
                 source: 'field',
                 key: 'Source',
-                preserveVars: ALL_VARS,
-              }),
-            ],
-          },
-          { field: 'Value', header: 'Count', width: 80 },
-        ],
-      }),
-      rankedTablePanel({
-        title: 'Host & Severity (Warn+)',
-        description: 'Warning, error, and critical log counts grouped by host and severity. Click a host or level to filter.',
-        target: lokiInstantQuery(`sum by (instance, level) (count_over_time(${FILTERED_ERR_WARN}[$__range]))`),
-        columns: [
-          {
-            field: 'instance',
-            header: 'Host',
-            dataLinks: [
-              clickToFilterLink({
-                title: 'Filter by host',
-                variable: 'instance',
-                source: 'field',
-                key: 'Host',
                 preserveVars: ALL_VARS,
               }),
             ],
@@ -215,6 +192,34 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
             ],
           },
           { field: 'Value', header: 'Count', width: 85 },
+        ],
+      }),
+      rankedTablePanel({
+        title: 'Hosts — Log Summary',
+        description: 'Error, warning, and total log counts per host. Click a host to isolate it.',
+        targets: [
+          lokiInstantQuery(`sum by (instance) (count_over_time(${FILTERED_ERR}[$__range]))`, undefined, 'A'),
+          lokiInstantQuery(`sum by (instance) (count_over_time(${FILTERED_WARN}[$__range]))`, undefined, 'B'),
+          lokiInstantQuery(`sum by (instance) (count_over_time(${FILTERED}[$__range]))`, undefined, 'C'),
+        ],
+        sortByHeader: 'Errors',
+        columns: [
+          {
+            field: 'instance',
+            header: 'Host',
+            dataLinks: [
+              clickToFilterLink({
+                title: 'Filter by host',
+                variable: 'instance',
+                source: 'field',
+                key: 'Host',
+                preserveVars: ALL_VARS,
+              }),
+            ],
+          },
+          { field: 'Value #A', header: 'Errors', width: 75, noValue: '0' },
+          { field: 'Value #B', header: 'Warnings', width: 85, noValue: '0' },
+          { field: 'Value #C', header: 'Total', width: 80, noValue: '0' },
         ],
       }),
     ],

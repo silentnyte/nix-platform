@@ -2,7 +2,7 @@ import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard } from '../lib/contract';
 import { clickToFilterLink } from '../lib/links';
-import { PALETTE, dnsResponseTypeOverrides, fixedColorByName, severityThresholds } from '../lib/palette';
+import { PALETTE, dnsResponseCodeOverrides, dnsResponseTypeOverrides, severityThresholds } from '../lib/palette';
 import {
   kpiStatPanel,
   lokiInstantQuery,
@@ -14,7 +14,7 @@ import { lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from '../lib/varia
 
 const BASE_SELECTOR =
   '{job="blocky-queries", instance=~"$instance", response_type=~"$response_type", response_code=~"$response_code"}';
-const META_FILTER = '| client =~ "$client" | query_type =~ "$query_type" | block_group =~ "$block_group" | question =~ "(?i).*$search.*"';
+const META_FILTER = '| client =~ "$client" | query_type =~ "$query_type" | block_group =~ "$block_group" | question =~ "(?i).*(?:$search).*"';
 const FILTERED = `${BASE_SELECTOR} ${META_FILTER}`;
 const FILTERED_RESOLVED = `${BASE_SELECTOR} | response_type="RESOLVED" ${META_FILTER}`;
 const FILTERED_BLOCKED = `${BASE_SELECTOR} | response_type="BLOCKED" ${META_FILTER}`;
@@ -128,15 +128,17 @@ export function buildLogsBlockyDashboard(): dashboard.Dashboard {
       axisLabel: 'queries',
     }),
     secondaryChart: stackedBarTimeSeriesPanel({
-      title: 'Request Rate (Log10)',
-      description: 'Total DNS query rate in queries/min (log10 Y-axis so baselines stay visible during burst spikes).',
-      targets: [lokiRangeQuery(`sum(rate(${FILTERED}[$__auto])) * 60`, 'Queries/min', 'A')],
-      overrides: [fixedColorByName('Queries/min', PALETTE.ok)],
-      stacked: false,
-      logScale: true,
-      legendCalcs: ['mean', 'max'],
-      axisLabel: 'queries/min',
-      decimals: 1,
+      title: 'Non-NOERROR Response Codes Over Time',
+      description: 'Genuine NXDOMAIN, SERVFAIL, and REFUSED responses over time (excludes intentional ad-blocks).',
+      targets: [
+        lokiRangeQuery(
+          `sum by (response_code) (count_over_time(${FILTERED_ERR_DOMAINS} [$__auto]))`,
+          '{{response_code}}',
+        ),
+      ],
+      overrides: dnsResponseCodeOverrides(),
+      axisLabel: 'queries',
+      decimals: 0,
     }),
     breakdowns: [
       rankedTablePanel({

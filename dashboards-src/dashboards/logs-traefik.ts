@@ -143,8 +143,10 @@ export function buildLogsTraefikDashboard(): dashboard.Dashboard {
     secondaryChart: stackedBarTimeSeriesPanel({
       title: 'Top 8 Service Requests',
       description:
-        'Stacked HTTP request volume over time constrained to the 8 busiest backend services across the selected range (legend sorted descending by Total).',
+        "Shows services while they rank in the top 8 over the preceding range-length window. Gaps don't necessarily mean no logs.",
       targets: [
+        // Intentional [$__range] inside a range query: trailing-window top-N.
+        // Benchmarked up to 7d (median ~0.42s); revisit if ranges or volume grow.
         lokiRangeQuery(
           `sum by (service) (count_over_time(${FILTERED} | service != "" [$__auto])) and on (service) topk(8, sum by (service) (count_over_time(${FILTERED} | service != "" [$__range])))`,
           '{{service}}',
@@ -165,7 +167,7 @@ export function buildLogsTraefikDashboard(): dashboard.Dashboard {
             'A',
           ),
           lokiInstantQuery(
-            `quantile_over_time(0.95, ${FILTERED} | router != "" | unwrap duration_ms | __error__="" [$__range]) by (router)`,
+            `quantile_over_time(0.95, ${FILTERED} | router != "" | unwrap duration_ms | __error__="" [$__range]) by (router) and on (router) topk(15, sum by (router) (count_over_time(${FILTERED} | router != "" [$__range])))`,
             undefined,
             'B',
           ),
