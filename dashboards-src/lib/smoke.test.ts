@@ -5,6 +5,7 @@ import { buildLogDashboard, buildMetricsDashboard } from './contract';
 import { createSiblingLinks, clickToFilterLink, drilldownLink } from './links';
 import { PALETTE, negateYByName, percentThresholds, severityOverrides, severityThresholds } from './palette';
 import {
+  bucketDelta,
   kpiStatPanel,
   lineTimeSeriesPanel,
   lokiInstantQuery,
@@ -14,6 +15,7 @@ import {
   promRangeQuery,
   rankedBarGaugePanel,
   rankedTablePanel,
+  rareEventDelta,
   stackedBarTimeSeriesPanel,
   stateTimelinePanel,
 } from './panels';
@@ -318,5 +320,12 @@ assert.equal(hm.type, 'heatmap', 'Expected heatmap panel type');
 const cVar = constantVar('blocky_url', 'https://blocky.example.com').build();
 assert.equal(cVar.type, 'constant', 'Expected constant variable type');
 assert.equal(cVar.query, 'https://blocky.example.com', 'Expected constant variable query value');
+
+// 7. Verify PromQL delta helper shapes (behavior tested via promtool in lib/promql_deltas.test.yml)
+const bd = bucketDelta('test_total', 'instance=~"$instance"');
+assert.ok(bd.includes('offset $__interval') && bd.includes('< 0'), 'Expected reset-safe bucketDelta expression');
+assert.ok(!bd.includes('last_over_time'), 'bucketDelta must not fall back to 0 on missing earlier sample');
+const rd = rareEventDelta('lazy_err_total', 'instance=~"$instance"', '1d');
+assert.ok(rd.includes('last_over_time(') && rd.includes('offset $__interval') && rd.includes('or lazy_err_total'), 'Expected reset-safe rareEventDelta expression');
 
 console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator structural checks, link cardinality, Metrics archetype & Wave 3 helpers).');

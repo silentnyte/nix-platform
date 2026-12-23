@@ -75,6 +75,34 @@ export function promInstantQuery(expr: string, legendFormat?: string, refId = 'A
   return q;
 }
 
+/**
+ * Reset-safe whole-number counter delta per `$__interval` bucket (avoids `increase()` extrapolation).
+ * Does NOT treat a missing earlier sample as a new event — use for continuous counters that already exist at 0.
+ * Always wrap INSIDE `sum by (...) (...)` so one resetting series never cancels another.
+ * Caveat: undercounts if the post-reset value already exceeds the pre-reset value, or across missed scrape gaps.
+ */
+export function bucketDelta(metric: string, selector = 'instance=~"$instance"'): string {
+  const cur = `${metric}{${selector}}`;
+  const diff = `(${cur} - (${cur} offset $__interval))`;
+  return `(${diff} >= 0) or (${cur} and (${diff} < 0))`;
+}
+
+/**
+ * Reset-safe delta for lazily created series (e.g. error codes/reasons that do not exist until first occurrence).
+ * Treats a series with no sample in the prior `lookback` window as starting from 0 so first-bucket bursts are kept.
+ * Caveat: a series returning after `> lookback` offline without resetting spikes by its full counter value.
+ * Avoid on high-cardinality labels because `last_over_time(...[lookback])` scans the full lookback window per step.
+ */
+export function rareEventDelta(
+  metric: string,
+  selector = 'instance=~"$instance"',
+  lookback = '1d',
+): string {
+  const cur = `${metric}{${selector}}`;
+  const prev = `(last_over_time(${cur}[${lookback}] offset $__interval) or (${cur} * 0))`;
+  return `((${cur} - ${prev}) >= 0) or ${cur}`;
+}
+
 export interface KpiStatOptions {
   title: string;
   description?: string;
@@ -152,8 +180,12 @@ export interface TimeSeriesOptions {
   unit?: string;
   decimals?: number;
   axisLabel?: string;
+  /** Minimum query interval (e.g. "5m") applied to `$__interval` to prevent sparse-event noise without skipping data at long ranges. */
+  interval?: string;
   /** Cap bar/line time buckets (defaults to 60 -> 1m buckets on 1h windows, scales cleanly on longer ranges). */
   maxDataPoints?: number;
+  /** Line width in pixels (defaults to 1 when stacked, 2 otherwise). */
+  lineWidth?: number;
   /** Point visibility for line series (defaults to Never). */
   showPoints?: common.VisibilityMode;
   /** Stack bars/series (defaults to true on stackedBarTimeSeriesPanel, false on lineTimeSeriesPanel). */
@@ -187,7 +219,7 @@ export function stackedBarTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.P
   const legend = new common.VizLegendOptionsBuilder()
     .showLegend(true)
     .displayMode(common.LegendDisplayMode.Table)
-    .placement(opts.legendPlacement ?? common.LegendPlacement.Right)
+    .placement(opts.legendPlacement ?? common.LegendPlacement.Bottom)
     .calcs(legendCalcs);
   if (legendCalcs.includes('sum')) {
     legend.sortBy('Total').sortDesc(true);
@@ -218,6 +250,8 @@ export function stackedBarTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.P
     p.min(0);
   }
 
+  if (opts.interval) p.interval(opts.interval);
+  if (opts.noValue !== undefined) p.noValue(opts.noValue);
   if (opts.description) p.description(opts.description);
   if (opts.decimals !== undefined) p.decimals(opts.decimals);
   if (opts.axisLabel) p.axisLabel(opts.axisLabel);
@@ -232,7 +266,7 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
   const legend = new common.VizLegendOptionsBuilder()
     .showLegend(true)
     .displayMode(common.LegendDisplayMode.Table)
-    .placement(opts.legendPlacement ?? common.LegendPlacement.Right)
+    .placement(opts.legendPlacement ?? common.LegendPlacement.Bottom)
     .calcs(opts.legendCalcs ?? ['mean', 'max']);
   if (opts.legendSortBy) {
     legend.sortBy(opts.legendSortBy).sortDesc(true);
@@ -244,7 +278,7 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
     .targets(opts.targets)
     .unit(opts.unit ?? 'short')
     .drawStyle(common.GraphDrawStyle.Line)
-    .lineWidth(isStacked ? 1 : 2)
+    .lineWidth(opts.lineWidth ?? (isStacked ? 1 : 2))
     .fillOpacity(opts.fillOpacity ?? (isStacked ? 45 : 10))
     .showPoints(opts.showPoints ?? common.VisibilityMode.Never)
     .stacking(
@@ -295,6 +329,7 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
     p.noValue(opts.noValue);
   }
 
+  if (opts.interval) p.interval(opts.interval);
   if (opts.description) p.description(opts.description);
   if (opts.decimals !== undefined) p.decimals(opts.decimals);
   if (opts.axisLabel) p.axisLabel(opts.axisLabel);
