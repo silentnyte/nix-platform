@@ -7,7 +7,7 @@ description: Efficiently parses system and container log files to find, aggregat
 
 Scans, deduplicates, and reports container and system logs stored in `/persist/storage/nix-platform/_logs` using `parse-logs` (`/persist/storage/nix-platform/nix-system-config/scripts/parse-logs`). Automatically recognizes systemd journal, JSON, logfmt, PostgreSQL, Python/Node tracebacks, s6-overlay, and kernel logs.
 
-If `_logs` is stale or empty, refresh from remote hosts first:
+If `parse-logs` shows stale or missing logs, refresh from remote hosts first:
 
 ```fish
 pull-logs <host> --since 15m
@@ -31,10 +31,12 @@ For exhaustive flag recipes, JSON schema keys, log formats, and `_logs/` layout,
 
 ## AI Agent Best Practices
 
+- **`_logs/` is gitignored (`_*` in `.gitignore`) — never use gitignore-aware tools to inspect it**: Workspace/editor listing, glob, and search tools (e.g., `list_directory`, `find_by_name`, `grep_search`) and default `fd`/`rg` silently return empty results on `_logs/`. Always run `parse-logs` directly (or `ls` / `eza` / `fd --no-ignore` / `rg --no-ignore` if checking files) and never assume `_logs/` is empty based on a gitignore-filtered tool.
 - **Never write ad-hoc `python3 -c` wrappers** to filter or reformat `parse-logs` output; use `--source`, `-s`, `-H`, `-q`, `-x`, `-l`, `--no-dedup`, `-f detailed`, and `--show-clean`.
 - **Never loop `parse-logs -s <svc>` one service at a time**; use `--source containers --show-clean` or a regex `-s "svc1|svc2|svc3"`.
 - **Use `-f detailed` for full messages** (`summary` truncates at 300 chars; avoids `sed`/`head`/`tail`).
 - **Check log freshness from `Time Range Scanned`** in `summary`/`detailed` output rather than running `ls -l` or `head`/`tail`.
+- **`m1s` clock resets on every reboot**: Early-boot log timestamps on `m1s` will look wrong until network time sync completes, which can skew `Time Range Scanned` and cause `--since` to filter out boot entries. Omit `--since` when inspecting `m1s` boot/reboot logs, and expect a timestamp jump once time sync succeeds.
 - **Trace `INFO` events with `-l all --no-dedup`** instead of `rg`.
 
 ## Common Workflows

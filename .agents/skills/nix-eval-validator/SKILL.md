@@ -41,7 +41,7 @@ nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurati
    ```bash
    nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-system-config#<host>
    ```
-   Available hosts: `m1s`, `nixos-pveVM`, `vps`, `wsl`.
+   Available hosts: `m1s`, `nixvm`, `vps`, `wsl`.
    *(If testing uncommitted leaf edits before updating `nix-system-config/flake.lock`, also pass `--override-input <leaf-repo> path:/persist/storage/nix-platform/<leaf-repo>`.)*
 4. **Quadlet permission lint** (for new/edited `nix-quadlet-stacks` pods/containers):
    ```bash
@@ -54,7 +54,7 @@ nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurati
    ```bash
    nix eval --raw /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.system.build.toplevel.drvPath
    ```
-   Run for each of: `m1s`, `nixos-pveVM`, `vps`, `wsl`.
+   Run for each of: `m1s`, `nixvm`, `vps`, `wsl`.
 2. After the user stages leaf changes and `sync-flakes` updates `nix-system-config/flake.lock`, run the full 4-repo sweep:
    ```bash
    /persist/storage/nix-platform/nix-system-config/scripts/nix-check-all

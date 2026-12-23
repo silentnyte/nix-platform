@@ -1,8 +1,8 @@
 # Hidden files (allow agents config)
 .*
 !.agents/
-!..gitignore/
-!..gitmodules/
+!.gitignore
+!.gitmodules
 
 # Private working documents & logs
 _*

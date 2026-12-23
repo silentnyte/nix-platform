@@ -29,7 +29,7 @@ Evidence-based architectural, security, simplification, and documentation review
 - **Host Roles & Threat Model** (assume `vps` **will** be probed or compromised):
   - `vps` (public edge: Traefik ingress, Headscale, CrowdSec) — primary attack surface.
   - `m1s` (LAN/VPN: Blocky DNS, Authelia SSO, LLDAP, Forgejo, primary DB/storage) — crown jewel; compromise here is worst case.
-  - `nixos-pveVM` (LAN/VPN: monitoring stack, Borg backup target, media/web apps).
+  - `nixvm` (LAN/VPN: monitoring stack, Borg backup target, media/web apps).
   - `wsl` (admin/dev workstation where deployments via `nh` and sops edits originate).
   - `nixos-pc` / `rpi` (secondary hosts under `nix-system-config/systems/`) — out-of-scope for standard 4-host audits unless explicitly requested; shared modules they consume remain covered.
 

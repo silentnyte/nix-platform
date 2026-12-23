@@ -1,0 +1,69 @@
+# Unit tests for PromQL delta helpers in dashboards-src/lib/panels.ts (interval = 5m, lookback = 1d).
+# Run via: promtool test rules dashboards-src/lib/promql_deltas.test.yml
+evaluation_interval: 1m
+
+tests:
+  # 1. Normal increase: both helpers return exact whole-number delta (13 - 10 = 3)
+  - interval: 1m
+    input_series:
+      - series: 'test_total{instance="m1s"}'
+        values: '10+0x5 13+0x5'
+    promql_expr_test:
+      - expr: '((test_total{instance=~"m1s"} - (test_total{instance=~"m1s"} offset 5m)) >= 0) or ((test_total{instance=~"m1s"} + 0) and ((test_total{instance=~"m1s"} - (test_total{instance=~"m1s"} offset 5m)) < 0))'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="m1s"}'
+            value: 3
+      - expr: '((test_total{instance=~"m1s"} - (last_over_time(test_total{instance=~"m1s"}[1d] offset 5m) or (test_total{instance=~"m1s"} * 0))) >= 0) or (test_total{instance=~"m1s"} + 0)'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="m1s"}'
+            value: 3
+
+  # 2. First appearance (lazy series): bucketDelta omits, rareEventDelta emits initial value (5)
+  - interval: 1m
+    input_series:
+      - series: 'lazy_err_total{instance="m1s", code="429"}'
+        values: '_ _ _ _ _ _ 5+0x4'
+    promql_expr_test:
+      - expr: '((lazy_err_total{instance=~"m1s"} - (lazy_err_total{instance=~"m1s"} offset 5m)) >= 0) or ((lazy_err_total{instance=~"m1s"} + 0) and ((lazy_err_total{instance=~"m1s"} - (lazy_err_total{instance=~"m1s"} offset 5m)) < 0))'
+        eval_time: 7m
+        exp_samples: []
+      - expr: '((lazy_err_total{instance=~"m1s"} - (last_over_time(lazy_err_total{instance=~"m1s"}[1d] offset 5m) or (lazy_err_total{instance=~"m1s"} * 0))) >= 0) or (lazy_err_total{instance=~"m1s"} + 0)'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="m1s", code="429"}'
+            value: 5
+
+  # 3. Counter reset (20 -> 2): both helpers emit post-reset value (2) with __name__ stripped
+  - interval: 1m
+    input_series:
+      - series: 'reset_total{instance="m1s"}'
+        values: '20+0x5 2+0x5'
+    promql_expr_test:
+      - expr: '((reset_total{instance=~"m1s"} - (reset_total{instance=~"m1s"} offset 5m)) >= 0) or ((reset_total{instance=~"m1s"} + 0) and ((reset_total{instance=~"m1s"} - (reset_total{instance=~"m1s"} offset 5m)) < 0))'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="m1s"}'
+            value: 2
+      - expr: '((reset_total{instance=~"m1s"} - (last_over_time(reset_total{instance=~"m1s"}[1d] offset 5m) or (reset_total{instance=~"m1s"} * 0))) >= 0) or (reset_total{instance=~"m1s"} + 0)'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="m1s"}'
+            value: 2
+
+  # 4. Gap longer than 1d lookback without reset (1500m offline, returns at 50):
+  #    bucketDelta emits nothing; rareEventDelta spikes by full counter value (50) — documented caveat.
+  - interval: 1m
+    input_series:
+      - series: 'gap_total{instance="m1s"}'
+        values: '50+0x10 _x1500 50+0x10'
+    promql_expr_test:
+      - expr: '((gap_total{instance=~"m1s"} - (gap_total{instance=~"m1s"} offset 5m)) >= 0) or ((gap_total{instance=~"m1s"} + 0) and ((gap_total{instance=~"m1s"} - (gap_total{instance=~"m1s"} offset 5m)) < 0))'
+        eval_time: 1515m
+        exp_samples: []
+      - expr: '((gap_total{instance=~"m1s"} - (last_over_time(gap_total{instance=~"m1s"}[1d] offset 5m) or (gap_total{instance=~"m1s"} * 0))) >= 0) or (gap_total{instance=~"m1s"} + 0)'
+        eval_time: 1515m
+        exp_samples:
+          - labels: '{instance="m1s"}'
+            value: 50
