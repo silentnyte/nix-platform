@@ -2,6 +2,8 @@ import * as common from '@grafana/grafana-foundation-sdk/common';
 
 export type DashboardSuite = 'logs' | 'infra' | 'apps';
 
+export type InstanceVarMode = 'single' | 'multi';
+
 export interface DashboardRegistryEntry {
   uid: string;
   title: string;
@@ -11,8 +13,8 @@ export interface DashboardRegistryEntry {
   outputPath: string;
   /** Companion dashboard UIDs (e.g., metrics <-> logs) shown in the top-right nav bar. */
   companionUids?: string[];
-  /** Whether this dashboard carries an `instance` template variable for cross-link preservation. */
-  hasInstanceVar?: boolean;
+  /** Cardinality of this dashboard's `instance` template variable for safe cross-link preservation. */
+  instanceVarMode?: InstanceVarMode;
 }
 
 /** Standard datasource variable references matching grafana/settings-datasources.nix. */
@@ -38,7 +40,7 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     shortTitle: 'System & Containers',
     suite: 'logs',
     outputPath: 'nix-quadlet-stacks/quadlet-stacks/loki/grafana_logs_suite_dashboard.json',
-    hasInstanceVar: true,
+    instanceVarMode: 'multi',
   },
   {
     uid: 'logs-traefik',
@@ -47,7 +49,7 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     suite: 'logs',
     outputPath: 'nix-quadlet-stacks/quadlet-stacks/traefik/grafana_access_log_suite_dashboard.json',
     companionUids: ['traefik-metrics'],
-    hasInstanceVar: true,
+    instanceVarMode: 'multi',
   },
   {
     uid: 'logs-blocky',
@@ -56,14 +58,42 @@ export const DASHBOARD_REGISTRY: readonly DashboardRegistryEntry[] = [
     suite: 'logs',
     outputPath: 'nix-quadlet-stacks/quadlet-stacks/blocky/grafana_query_log_suite_dashboard.json',
     companionUids: ['blocky'],
-    hasInstanceVar: true,
+    instanceVarMode: 'multi',
+  },
+  // Wave 2: Infrastructure Metrics Suite
+  {
+    uid: 'metrics-host',
+    title: 'Metrics — Host Resources',
+    shortTitle: 'Host Resources',
+    suite: 'infra',
+    outputPath: 'nix-system-modules/modules/nsNodeExporter/grafana_host_metrics_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'single',
+  },
+  {
+    uid: 'metrics-containers',
+    title: 'Metrics — Podman Containers',
+    shortTitle: 'Containers',
+    suite: 'infra',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/podman-exporter/grafana_containers_metrics_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'multi',
+  },
+  {
+    uid: 'metrics-pipeline',
+    title: 'Metrics — Observability Pipeline',
+    shortTitle: 'Pipeline Health',
+    suite: 'infra',
+    outputPath: 'nix-quadlet-stacks/quadlet-stacks/prometheus/grafana_pipeline_metrics_dashboard.json',
+    companionUids: ['logs-system'],
+    instanceVarMode: 'multi',
   },
 ];
 
 /** Existing (non-suite) companion dashboards linked from Wave 1 log dashboards until Waves 2-3 replace them. */
-export const LEGACY_COMPANIONS: Record<string, { title: string; hasInstanceVar: boolean }> = {
-  'traefik-metrics': { title: 'Traefik Metrics', hasInstanceVar: true },
-  blocky: { title: 'Blocky Metrics & Controls', hasInstanceVar: false },
+export const LEGACY_COMPANIONS: Record<string, { title: string; instanceVarMode?: InstanceVarMode }> = {
+  'traefik-metrics': { title: 'Traefik Metrics', instanceVarMode: 'multi' },
+  blocky: { title: 'Blocky Metrics & Controls' },
 };
 
 export function getRegistryEntry(uid: string): DashboardRegistryEntry {

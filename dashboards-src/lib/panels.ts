@@ -5,6 +5,7 @@ import * as loki from '@grafana/grafana-foundation-sdk/loki';
 import * as logs from '@grafana/grafana-foundation-sdk/logs';
 import * as prometheus from '@grafana/grafana-foundation-sdk/prometheus';
 import * as stat from '@grafana/grafana-foundation-sdk/stat';
+import * as statetimeline from '@grafana/grafana-foundation-sdk/statetimeline';
 import * as table from '@grafana/grafana-foundation-sdk/table';
 import * as timeseries from '@grafana/grafana-foundation-sdk/timeseries';
 import * as bargauge from '@grafana/grafana-foundation-sdk/bargauge';
@@ -150,16 +151,24 @@ export interface TimeSeriesOptions {
   axisLabel?: string;
   /** Cap bar/line time buckets (defaults to 60 -> 1m buckets on 1h windows, scales cleanly on longer ranges). */
   maxDataPoints?: number;
+  /** Point visibility for line series (defaults to Never). */
+  showPoints?: common.VisibilityMode;
   /** Stack bars/series (defaults to true on stackedBarTimeSeriesPanel, false on lineTimeSeriesPanel). */
   stacked?: boolean;
   /** Fill opacity (0-100) for line/area series (defaults to 45 when stacked, 10 otherwise). */
   fillOpacity?: number;
-  /** Explicit Y-axis minimum (defaults to 0 when logScale is false). */
-  min?: number;
+  /** Explicit Y-axis minimum (defaults to 0 when logScale is false; pass null to allow negative-Y values). */
+  min?: number | null;
   /** Explicit Y-axis maximum (e.g. 100 for stacked 0-100% saturation panels). */
   max?: number;
+  /** Soft Y-axis maximum (keeps quiet baselines readable while scaling up under load). */
+  softMax?: number;
+  /** Placeholder text when a query returns no series (e.g. healthy zero-error panels). */
+  noValue?: string;
   /** Use Logarithmic (base 10) Y-axis scale to keep baselines readable during burst spikes. */
   logScale?: boolean;
+  /** Use SymLog Y-axis scale (preserves 0 while compressing large outlier spikes). */
+  symlog?: boolean | { log?: number; linearThreshold?: number };
   overrides?: FieldOverrideSpec[];
   dataLinks?: dashboard.DashboardLinkBuilder[];
   legendPlacement?: common.LegendPlacement;
@@ -234,7 +243,7 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
     .drawStyle(common.GraphDrawStyle.Line)
     .lineWidth(isStacked ? 1 : 2)
     .fillOpacity(opts.fillOpacity ?? (isStacked ? 45 : 10))
-    .showPoints(common.VisibilityMode.Never)
+    .showPoints(opts.showPoints ?? common.VisibilityMode.Never)
     .stacking(
       new common.StackingConfigBuilder()
         .mode(isStacked ? common.StackingMode.Normal : common.StackingMode.None)
@@ -249,8 +258,25 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
     p.maxDataPoints(60);
   }
 
-  if (opts.logScale) {
+  if (opts.symlog) {
+    const cfg = typeof opts.symlog === 'object' ? opts.symlog : {};
+    p.scaleDistribution(
+      new common.ScaleDistributionConfigBuilder()
+        .type(common.ScaleDistribution.Symlog)
+        .log(cfg.log ?? 10)
+        .linearThreshold(cfg.linearThreshold ?? 1),
+    );
+    if (opts.min === null) {
+      // Allow negative values under symlog
+    } else if (opts.min !== undefined) {
+      p.min(opts.min);
+    } else {
+      p.min(0);
+    }
+  } else if (opts.logScale) {
     p.scaleDistribution(new common.ScaleDistributionConfigBuilder().type(common.ScaleDistribution.Log).log(10));
+  } else if (opts.min === null) {
+    // Explicitly omit min so mirrored negative-Y overrides render below zero
   } else if (opts.min !== undefined) {
     p.min(opts.min);
   } else {
@@ -259,41 +285,15 @@ export function lineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBu
   if (opts.max !== undefined) {
     p.max(opts.max);
   }
+  if (opts.softMax !== undefined) {
+    p.axisSoftMax(opts.softMax);
+  }
+  if (opts.noValue !== undefined) {
+    p.noValue(opts.noValue);
+  }
 
   if (opts.description) p.description(opts.description);
   if (opts.decimals !== undefined) p.decimals(opts.decimals);
-  if (opts.axisLabel) p.axisLabel(opts.axisLabel);
-  if (opts.overrides?.length) p.overrides(opts.overrides);
-  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
-  return p;
-}
-
-/** Band 3 multi-line Top-N time series with sorted Table legend (Total/Max) and click-to-filter series links. */
-export function rankedLineTimeSeriesPanel(opts: TimeSeriesOptions): timeseries.PanelBuilder {
-  const p = new timeseries.PanelBuilder()
-    .title(opts.title)
-    .datasource(opts.datasource ?? LOKI_DS)
-    .targets(opts.targets)
-    .unit(opts.unit ?? 'short')
-    .decimals(opts.decimals ?? 0)
-    .min(0)
-    .drawStyle(common.GraphDrawStyle.Line)
-    .lineWidth(2)
-    .fillOpacity(8)
-    .showPoints(common.VisibilityMode.Never)
-    .tooltip(new common.VizTooltipOptionsBuilder().mode(common.TooltipDisplayMode.Multi).sort(common.SortOrder.Descending))
-    .legend(
-      new common.VizLegendOptionsBuilder()
-        .showLegend(true)
-        .displayMode(common.LegendDisplayMode.Table)
-        .placement(opts.legendPlacement ?? common.LegendPlacement.Bottom)
-        .calcs(['sum', 'max'])
-        .sortBy('Total')
-        .sortDesc(true),
-    );
-
-  if (opts.maxDataPoints !== undefined) p.maxDataPoints(opts.maxDataPoints);
-  if (opts.description) p.description(opts.description);
   if (opts.axisLabel) p.axisLabel(opts.axisLabel);
   if (opts.overrides?.length) p.overrides(opts.overrides);
   if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
@@ -370,8 +370,14 @@ export interface RankedTableOptions {
   targets?: AnyQueryBuilder[];
   datasource?: common.DataSourceRef;
   columns: readonly RankedTableColumn[];
-  /** Column header to sort descending by (defaults to "Count" if present; pass false to disable default sort). */
+  /** Column header to sort by (defaults to "Count" if present; pass false to disable default sort). */
   sortByHeader?: string | false;
+  /** Sort direction for `sortByHeader` (defaults to descending). */
+  sortDesc?: boolean;
+  /** Extra label/field names to hide via `organize.excludeByName` (Time and __name__ are always hidden). */
+  excludeFields?: readonly string[];
+  /** Optional placeholder text when the table query returns no rows. */
+  noValue?: string;
   dataLinks?: dashboard.DashboardLinkBuilder[];
 }
 
@@ -444,6 +450,31 @@ export function rankedTablePanel(opts: RankedTableOptions): AnyPanelBuilder {
       ? undefined
       : (opts.sortByHeader ?? (opts.columns.some((c) => c.header === 'Count') ? 'Count' : undefined));
 
+  const excludeByName: Record<string, boolean> = {
+    Time: true,
+    __name__: true,
+  };
+  for (const field of opts.excludeFields ?? []) {
+    excludeByName[field] = true;
+  }
+
+  const isPrometheus = (opts.datasource ?? LOKI_DS).type === 'prometheus';
+  const transformations: dashboard.DataTransformerConfig[] = [];
+  if (!isPrometheus) {
+    transformations.push({ id: 'labelsToFields', options: { mode: 'columns' } });
+  }
+  transformations.push(
+    { id: 'merge', options: {} },
+    {
+      id: 'organize',
+      options: {
+        excludeByName,
+        indexByName,
+        renameByName,
+      },
+    },
+  );
+
   const p = new table.PanelBuilder()
     .title(opts.title)
     .datasource(opts.datasource ?? LOKI_DS)
@@ -451,24 +482,17 @@ export function rankedTablePanel(opts: RankedTableOptions): AnyPanelBuilder {
     .cellHeight(common.TableCellHeight.Sm)
     .showHeader(true)
     .filterable(false)
-    .transformations([
-      { id: 'labelsToFields', options: { mode: 'columns' } },
-      { id: 'merge', options: {} },
-      {
-        id: 'organize',
-        options: {
-          excludeByName: { Time: true },
-          indexByName,
-          renameByName,
-        },
-      },
-    ]);
+    .transformations(transformations);
+
+  if (opts.noValue !== undefined) {
+    p.noValue(opts.noValue);
+  }
 
   if (resolvedSortHeader) {
     p.sortBy([
       new common.TableSortByFieldStateBuilder()
         .displayName(resolvedSortHeader)
-        .desc(true),
+        .desc(opts.sortDesc ?? true),
     ]);
   }
 
@@ -482,9 +506,52 @@ export function rankedTablePanel(opts: RankedTableOptions): AnyPanelBuilder {
       if (built.fieldConfig?.defaults) {
         built.fieldConfig.defaults.filterable = false;
       }
+      // Prometheus multi-target instant frames only expose `Value #A/#B/...` cleanly when format="table"
+      if (isPrometheus && built.targets) {
+        for (const tgt of built.targets) {
+          (tgt as prometheus.Dataquery).format = prometheus.PromQueryFormat.Table;
+        }
+      }
       return built;
     },
   };
+}
+
+export interface StateTimelineOptions {
+  title: string;
+  description?: string;
+  targets: AnyQueryBuilder[];
+  datasource?: common.DataSourceRef;
+  mappings?: dashboard.ValueMapping[];
+  rowHeight?: number;
+  perPage?: number;
+  noValue?: string;
+  dataLinks?: dashboard.DashboardLinkBuilder[];
+}
+
+/** Per-entity state-timeline panel (e.g. container running/stopped/exited swimlanes). */
+export function stateTimelinePanel(opts: StateTimelineOptions): statetimeline.PanelBuilder {
+  const p = new statetimeline.PanelBuilder()
+    .title(opts.title)
+    .datasource(opts.datasource ?? PROMETHEUS_DS)
+    .targets(opts.targets)
+    .mergeValues(true)
+    .showValue(common.VisibilityMode.Never)
+    .rowHeight(opts.rowHeight ?? 0.85)
+    .perPage(opts.perPage ?? 20)
+    .tooltip(new common.VizTooltipOptionsBuilder().mode(common.TooltipDisplayMode.Single))
+    .legend(
+      new common.VizLegendOptionsBuilder()
+        .showLegend(true)
+        .displayMode(common.LegendDisplayMode.List)
+        .placement(common.LegendPlacement.Bottom),
+    );
+
+  if (opts.description) p.description(opts.description);
+  if (opts.mappings?.length) p.mappings(opts.mappings);
+  if (opts.noValue !== undefined) p.noValue(opts.noValue);
+  if (opts.dataLinks?.length) p.dataLinks(opts.dataLinks);
+  return p;
 }
 
 export interface ModernLogsPanelOptions {

@@ -1,5 +1,6 @@
+import * as cog from '@grafana/grafana-foundation-sdk/cog';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
-import { DASHBOARD_REGISTRY, LEGACY_COMPANIONS, getRegistryEntry } from './registry';
+import { DASHBOARD_REGISTRY, InstanceVarMode, LEGACY_COMPANIONS, getRegistryEntry } from './registry';
 
 export interface ClickToFilterOptions {
   /** Link title shown in Grafana's click menu (e.g. "Filter by service"). */
@@ -114,33 +115,36 @@ export function drilldownLink(opts: DrilldownLinkOptions): dashboard.DashboardLi
 }
 
 /** Wraps a DashboardLinkBuilder so top-bar sibling links render directly in the header instead of hidden inControlsMenu. */
-function topBarLink(builder: dashboard.DashboardLinkBuilder): dashboard.DashboardLinkBuilder {
+function topBarLink(builder: dashboard.DashboardLinkBuilder): cog.Builder<dashboard.DashboardLink> {
   return {
-    ...builder,
     build() {
       const built = builder.build();
       delete built.placement;
       return built;
     },
-  } as dashboard.DashboardLinkBuilder;
+  };
+}
+
+/** Omit `var-instance` on multi -> single links so `$__all` (or multiple hosts) is never passed to a single-select variable. */
+function shouldPreserveInstance(sourceMode?: InstanceVarMode, targetMode?: InstanceVarMode): boolean {
+  return sourceMode !== undefined && targetMode !== undefined && (targetMode === 'multi' || sourceMode === 'single');
 }
 
 /**
  * Builds top-of-dashboard navigation links to every sibling in the same suite
  * plus any configured companion dashboards (e.g. metrics <-> logs).
  */
-export function createSiblingLinks(currentUid: string): dashboard.DashboardLinkBuilder[] {
+export function createSiblingLinks(currentUid: string): cog.Builder<dashboard.DashboardLink>[] {
   const current = getRegistryEntry(currentUid);
-  const links: dashboard.DashboardLinkBuilder[] = [];
+  const links: cog.Builder<dashboard.DashboardLink>[] = [];
 
   for (const sibling of DASHBOARD_REGISTRY) {
     if (sibling.uid === currentUid || sibling.suite !== current.suite) {
       continue;
     }
-    const qs =
-      current.hasInstanceVar && sibling.hasInstanceVar
-        ? '${__url_time_range}&${instance:queryparam}'
-        : '${__url_time_range}';
+    const qs = shouldPreserveInstance(current.instanceVarMode, sibling.instanceVarMode)
+      ? '${__url_time_range}&${instance:queryparam}'
+      : '${__url_time_range}';
 
     links.push(
       topBarLink(
@@ -159,15 +163,14 @@ export function createSiblingLinks(currentUid: string): dashboard.DashboardLinkB
     const regComp = DASHBOARD_REGISTRY.find((d) => d.uid === compUid);
     const legacyComp = LEGACY_COMPANIONS[compUid];
     const title = regComp?.shortTitle ?? legacyComp?.title;
-    const compHasInstance = regComp?.hasInstanceVar ?? legacyComp?.hasInstanceVar ?? false;
+    const compInstanceMode = regComp?.instanceVarMode ?? legacyComp?.instanceVarMode;
     if (!title) {
       throw new Error(`Companion UID "${compUid}" referenced by "${currentUid}" is not in DASHBOARD_REGISTRY or LEGACY_COMPANIONS`);
     }
 
-    const qs =
-      current.hasInstanceVar && compHasInstance
-        ? '${__url_time_range}&${instance:queryparam}'
-        : '${__url_time_range}';
+    const qs = shouldPreserveInstance(current.instanceVarMode, compInstanceMode)
+      ? '${__url_time_range}&${instance:queryparam}'
+      : '${__url_time_range}';
 
     links.push(
       topBarLink(

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard, buildMetricsDashboard } from './contract';
-import { clickToFilterLink, drilldownLink } from './links';
+import { createSiblingLinks, clickToFilterLink, drilldownLink } from './links';
 import { PALETTE, negateYByName, percentThresholds, severityOverrides, severityThresholds } from './palette';
 import {
   kpiStatPanel,
@@ -14,6 +14,7 @@ import {
   rankedBarGaugePanel,
   rankedTablePanel,
   stackedBarTimeSeriesPanel,
+  stateTimelinePanel,
 } from './panels';
 import { PROMETHEUS_DS } from './registry';
 import { validateDashboard } from './validate';
@@ -251,4 +252,60 @@ const collapsedOverlapCheck = validateDashboard(badCollapsedDash);
 assert.equal(collapsedOverlapCheck.valid, false, 'Expected collapsed row child overlap validator to fail');
 assert.ok(collapsedOverlapCheck.errors.some((e) => e.includes('collapsed row')), 'Expected collapsed row overlap error');
 
-console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator negative tests, Metrics archetype & collapsed rows).');
+// 4. Verify multi -> single vs single -> multi top-bar instance link preservation
+const containersLinks = createSiblingLinks('metrics-containers').map((l) => l.build());
+const toHostFromMulti = containersLinks.find((l) => l.url?.startsWith('/d/metrics-host'));
+assert.ok(toHostFromMulti && !toHostFromMulti.url!.includes('instance:queryparam'), 'Expected multi -> single link to omit var-instance');
+const toPipelineFromMulti = containersLinks.find((l) => l.url?.startsWith('/d/metrics-pipeline'));
+assert.ok(toPipelineFromMulti && toPipelineFromMulti.url!.includes('instance:queryparam'), 'Expected multi -> multi link to preserve var-instance');
+
+const hostLinks = createSiblingLinks('metrics-host').map((l) => l.build());
+const toContainersFromSingle = hostLinks.find((l) => l.url?.startsWith('/d/metrics-containers'));
+assert.ok(toContainersFromSingle && toContainersFromSingle.url!.includes('instance:queryparam'), 'Expected single -> multi link to preserve var-instance');
+
+// 5. Verify new structural validator checks (duplicate refId, undefined var, table integrity, dashboard links) and PromQL @ end() allowance
+const dupRefDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+(dupRefDash.panels![4] as dashboard.Panel).targets!.push(
+  lokiRangeQuery('sum(count_over_time({instance=~"$instance"}[$__auto]))', 'dup', 'A').build(),
+);
+const dupRefCheck = validateDashboard(dupRefDash);
+assert.equal(dupRefCheck.valid, false, 'Expected duplicate refId validator to fail');
+assert.ok(dupRefCheck.errors.some((e) => e.includes('duplicate target refId="A"')), 'Expected duplicate refId error');
+
+const undefVarDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+(undefVarDash.panels![0] as dashboard.Panel).targets![0] = lokiInstantQuery('sum(count_over_time({instance=~"$does_not_exist"}[$__range]))').build();
+const undefVarCheck = validateDashboard(undefVarDash);
+assert.equal(undefVarCheck.valid, false, 'Expected undefined variable validator to fail');
+assert.ok(undefVarCheck.errors.some((e) => e.includes('$does_not_exist')), 'Expected undefined variable error');
+
+const badDashLinkDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+badDashLinkDash.links = [{ title: 'Bad dash link', type: dashboard.DashboardLinkType.Link, url: '/d/logs-blocky?${__all_variables}', tooltip: '', tags: [], asDropdown: false, keepTime: false, includeVars: false, targetBlank: false, icon: '' }];
+const badDashLinkCheck = validateDashboard(badDashLinkDash);
+assert.equal(badDashLinkCheck.valid, false, 'Expected dashboard-level __all_variables link check to fail');
+assert.ok(badDashLinkCheck.errors.some((e) => e.includes('Dashboard dataLink')), 'Expected Dashboard dataLink error');
+
+const badTableDash = JSON.parse(JSON.stringify(sampleMetricsDash)) as typeof sampleMetricsDash;
+const badTable = badTableDash.panels!.find((p) => p.type === 'table') as dashboard.Panel;
+const org = badTable.transformations!.find((t) => t.id === 'organize')!;
+(org.options as { renameByName: Record<string, string> }).renameByName['Value #Z'] = 'Missing Target';
+(badTable.options as { sortBy: Array<{ displayName: string; desc: boolean }> }).sortBy = [{ displayName: 'No Such Column', desc: false }];
+const badTableCheck = validateDashboard(badTableDash);
+assert.equal(badTableCheck.valid, false, 'Expected table integrity check to fail');
+assert.ok(badTableCheck.errors.some((e) => e.includes('Value #Z')), 'Expected missing refId error for Value #Z');
+assert.ok(badTableCheck.errors.some((e) => e.includes('No Such Column')), 'Expected missing sortBy column error');
+
+// Verify @ end() + topk() PromQL query passes structural validation without false positives
+const atEndDash = JSON.parse(JSON.stringify(sampleMetricsDash)) as typeof sampleMetricsDash;
+(atEndDash.panels![0] as dashboard.Panel).targets![0] = promRangeQuery(
+  'max by (instance) (up{instance=~"$instance"}) and on (instance) topk(5, max_over_time(up{instance=~"$instance"}[$__range] @ end()))',
+).build();
+assert.equal(validateDashboard(atEndDash).valid, true, 'Expected PromQL @ end() + topk() to pass structural validation');
+
+// 6. Verify stateTimelinePanel helper builds valid panel config
+const timeline = stateTimelinePanel({
+  title: 'Tunnel State',
+  targets: [promRangeQuery('newt_websocket_connected{instance=~"$instance"}', '{{instance}}')],
+}).build();
+assert.equal(timeline.type, 'state-timeline', 'Expected state-timeline panel type');
+
+console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator structural checks, link cardinality, Metrics archetype & collapsed rows).');

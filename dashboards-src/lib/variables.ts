@@ -86,6 +86,7 @@ export interface QueryVarOptions {
 
 /** Cascading Prometheus label_values(...) variable (used for medium-cardinality Loki metadata dropdowns & metrics dashboards). */
 export function prometheusQueryVar(opts: QueryVarOptions): VariableBuilder {
+  const includeAll = opts.includeAll ?? true;
   const builder = new dashboard.QueryVariableBuilder(opts.name)
     .label(opts.label)
     .datasource(PROMETHEUS_DS)
@@ -94,10 +95,13 @@ export function prometheusQueryVar(opts: QueryVarOptions): VariableBuilder {
     .refresh(dashboard.VariableRefresh.OnTimeRangeChanged)
     .sort(dashboard.VariableSort.AlphabeticalAsc)
     .multi(opts.multi ?? true)
-    .includeAll(opts.includeAll ?? true)
+    .includeAll(includeAll)
     .allValue(opts.allValue ?? '.*')
-    .allowCustomValue(opts.allowCustomValue ?? true)
-    .current({ selected: true, text: 'All', value: '$__all' });
+    .allowCustomValue(opts.allowCustomValue ?? true);
+
+  if (includeAll) {
+    builder.current({ selected: true, text: 'All', value: '$__all' });
+  }
 
   if (opts.hide !== undefined) {
     builder.hide(opts.hide);
