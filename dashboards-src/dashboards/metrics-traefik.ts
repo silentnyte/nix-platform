@@ -157,30 +157,33 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
             h: 8,
             panel: lineTimeSeriesPanel({
               title: 'Requests by Status Class',
-              description: 'Stacked request rate grouped by HTTP status class (2xx/3xx/4xx/5xx).',
+              description: 'Stacked request rate grouped by HTTP status class (2xx/3xx/4xx/5xx; min 5m interval, thin unfilled line).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               stacked: true,
               unit: 'reqps',
               decimals: 2,
               overrides: httpStatusOverrides(),
               targets: [
                 promRangeQuery(
-                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"2.."}[$__rate_interval]))`,
+                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"2.."}[$__interval]))`,
                   '2xx',
                   'A',
                 ),
                 promRangeQuery(
-                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"3.."}[$__rate_interval]))`,
+                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"3.."}[$__interval]))`,
                   '3xx',
                   'B',
                 ),
                 promRangeQuery(
-                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"4.."}[$__rate_interval]))`,
+                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"4.."}[$__interval]))`,
                   '4xx',
                   'C',
                 ),
                 promRangeQuery(
-                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"5.."}[$__rate_interval]))`,
+                  `sum(rate(traefik_entrypoint_requests_total{${EP_FILTER}, code=~"5.."}[$__interval]))`,
                   '5xx',
                   'D',
                 ),
@@ -192,14 +195,17 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
             h: 8,
             panel: lineTimeSeriesPanel({
               title: 'Requests by Entrypoint',
-              description: 'Request rate broken down by host and Traefik entrypoint.',
+              description: 'Request rate broken down by host and Traefik entrypoint (min 5m interval, thin unfilled line).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               unit: 'reqps',
               decimals: 2,
               legendSortBy: 'Mean',
               targets: [
                 promRangeQuery(
-                  `sum by (instance, entrypoint) (rate(traefik_entrypoint_requests_total{${EP_FILTER}}[$__rate_interval]))`,
+                  `sum by (instance, entrypoint) (rate(traefik_entrypoint_requests_total{${EP_FILTER}}[$__interval]))`,
                   '{{instance}}/{{entrypoint}}',
                 ),
               ],
@@ -418,6 +424,7 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               unit: 'percent',
               decimals: 1,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 {
                   matcher: { id: 'byRegexp', options: '/^RSS /' },

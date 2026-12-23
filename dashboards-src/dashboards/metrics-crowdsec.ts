@@ -113,8 +113,11 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
             h: 8,
             panel: lineTimeSeriesPanel({
               title: 'Log Processing Pipeline Rate',
-              description: 'Lines/sec acquired, parsed cleanly, failed parsing, and whitelisted across matching hosts.',
+              description: 'Lines/sec acquired, parsed cleanly, failed parsing, and whitelisted across matching hosts (min 5m interval, thin unfilled line).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               unit: 'ops',
               decimals: 2,
               overrides: [
@@ -125,22 +128,22 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
               ],
               targets: [
                 promRangeQuery(
-                  '(sum(rate(cs_filesource_hits_total{instance=~"$instance"}[$__rate_interval])) or vector(0)) + (sum(rate(cs_journalctlsource_hits_total{instance=~"$instance"}[$__rate_interval])) or vector(0)) + (sum(rate(cs_dockersource_hits_total{instance=~"$instance"}[$__rate_interval])) or vector(0))',
+                  '(sum(rate(cs_filesource_hits_total{instance=~"$instance"}[$__interval])) or vector(0)) + (sum(rate(cs_journalctlsource_hits_total{instance=~"$instance"}[$__interval])) or vector(0)) + (sum(rate(cs_dockersource_hits_total{instance=~"$instance"}[$__interval])) or vector(0))',
                   'Acquired',
                   'A',
                 ),
                 promRangeQuery(
-                  'sum(rate(cs_parser_hits_ok_total{instance=~"$instance"}[$__rate_interval])) or vector(0)',
+                  'sum(rate(cs_parser_hits_ok_total{instance=~"$instance"}[$__interval])) or vector(0)',
                   'Parsed OK',
                   'B',
                 ),
                 promRangeQuery(
-                  'sum(rate(cs_node_wl_hits_ok_total{instance=~"$instance"}[$__rate_interval])) or vector(0)',
+                  'sum(rate(cs_node_wl_hits_ok_total{instance=~"$instance"}[$__interval])) or vector(0)',
                   'Whitelisted',
                   'C',
                 ),
                 promRangeQuery(
-                  'sum(rate(cs_parser_hits_ko_total{instance=~"$instance"}[$__rate_interval])) or vector(0)',
+                  'sum(rate(cs_parser_hits_ko_total{instance=~"$instance"}[$__interval])) or vector(0)',
                   'Unparsed KO',
                   'D',
                 ),
@@ -228,13 +231,16 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
             h: 7,
             panel: lineTimeSeriesPanel({
               title: 'LAPI Requests by Bouncer',
-              description: 'Decision stream / polling request rate per bouncer.',
+              description: 'Decision stream / polling request rate per bouncer (min 5m interval, thin unfilled line).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               unit: 'reqps',
               decimals: 3,
               targets: [
                 promRangeQuery(
-                  'sum by (instance, bouncer) (rate(cs_lapi_bouncer_requests_total{instance=~"$instance"}[$__rate_interval]))',
+                  'sum by (instance, bouncer) (rate(cs_lapi_bouncer_requests_total{instance=~"$instance"}[$__interval]))',
                   '{{instance}}/{{bouncer}}',
                 ),
               ],
@@ -245,13 +251,16 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
             h: 7,
             panel: lineTimeSeriesPanel({
               title: 'LAPI Requests by Route',
-              description: 'LAPI HTTP request rate grouped by API route.',
+              description: 'LAPI HTTP request rate grouped by API route (min 5m interval, thin unfilled line).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               unit: 'reqps',
               decimals: 3,
               targets: [
                 promRangeQuery(
-                  'sum by (instance, route) (rate(cs_lapi_route_requests_total{instance=~"$instance"}[$__rate_interval]))',
+                  'sum by (instance, route) (rate(cs_lapi_route_requests_total{instance=~"$instance"}[$__interval]))',
                   '{{instance}} {{route}}',
                 ),
               ],
@@ -334,6 +343,7 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               unit: 'percent',
               decimals: 1,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 {
                   matcher: { id: 'byRegexp', options: '/^RSS /' },

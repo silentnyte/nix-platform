@@ -5,16 +5,19 @@ import { clickToFilterLink, drilldownLink } from '../lib/links';
 import {
   PALETTE,
   fixedColorByName,
+  fixedColorByRegexp,
   negateYByRegexp,
   percentThresholds,
   severityThresholds,
 } from '../lib/palette';
 import {
+  bucketDelta,
   kpiStatPanel,
   lineTimeSeriesPanel,
   promInstantQuery,
   promRangeQuery,
   rankedTablePanel,
+  stackedBarTimeSeriesPanel,
 } from '../lib/panels';
 import { PROMETHEUS_DS } from '../lib/registry';
 import { prometheusQueryVar } from '../lib/variables';
@@ -503,32 +506,39 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 7,
-            panel: lineTimeSeriesPanel({
+            panel: stackedBarTimeSeriesPanel({
               title: 'Network Errors & Drops',
-              description: 'NIC receive/transmit error and packet drop rates (non-zero indicates bad cables, ring-buffer exhaustion, or Tailscale/VLAN drops).',
+              description: 'NIC receive/transmit error and packet drop counts per bucket (min 5m interval, reset-safe bucketDelta; non-zero indicates bad cables, ring-buffer exhaustion, or Tailscale/VLAN drops).',
               datasource: PROMETHEUS_DS,
-              unit: 'ops',
-              decimals: 2,
-              softMax: 1,
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'errors / bucket',
+              decimals: 0,
               noValue: '0 (Clean)',
+              overrides: [
+                fixedColorByRegexp('/^RX errs /', PALETTE.error),
+                fixedColorByRegexp('/^RX drop /', PALETTE.warn),
+                fixedColorByRegexp('/^TX errs /', PALETTE.crit),
+                fixedColorByRegexp('/^TX drop /', PALETTE.info),
+              ],
               targets: [
                 promRangeQuery(
-                  'rate(node_network_receive_errs_total{instance="$instance", device!="lo"}[$__rate_interval])',
+                  bucketDelta('node_network_receive_errs_total', 'instance="$instance", device!="lo"'),
                   'RX errs {{device}}',
                   'A',
                 ),
                 promRangeQuery(
-                  'rate(node_network_receive_drop_total{instance="$instance", device!="lo"}[$__rate_interval])',
+                  bucketDelta('node_network_receive_drop_total', 'instance="$instance", device!="lo"'),
                   'RX drop {{device}}',
                   'B',
                 ),
                 promRangeQuery(
-                  'rate(node_network_transmit_errs_total{instance="$instance", device!="lo"}[$__rate_interval])',
+                  bucketDelta('node_network_transmit_errs_total', 'instance="$instance", device!="lo"'),
                   'TX errs {{device}}',
                   'C',
                 ),
                 promRangeQuery(
-                  'rate(node_network_transmit_drop_total{instance="$instance", device!="lo"}[$__rate_interval])',
+                  bucketDelta('node_network_transmit_drop_total', 'instance="$instance", device!="lo"'),
                   'TX drop {{device}}',
                   'D',
                 ),
@@ -764,6 +774,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               unit: 'iops',
               min: null,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 negateYByRegexp('/^Write /'),
                 {
@@ -803,6 +814,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               unit: 'percent',
               min: 0,
               decimals: 2,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 {
                   matcher: { id: 'byName', options: 'Open FDs' },
@@ -823,47 +835,76 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
             }),
           },
           {
-            w: 12,
+            w: 8,
             h: 7,
             panel: lineTimeSeriesPanel({
-              title: 'TCP Retransmits, Listen Drops & Errors',
-              description: 'Kernel TCP retransmission, listen-queue drop/overflow, and input error rates (enabled netstat collector).',
+              title: 'TCP Retransmits',
+              description: 'Kernel TCP segment retransmission rate (min 5m interval, thin unfilled line; kept separate from rare listen drops/errors so high retransmit volume does not flatten them).',
               datasource: PROMETHEUS_DS,
-              unit: 'ops',
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
+              unit: 'short',
+              axisLabel: 'segments/s',
               decimals: 2,
               softMax: 1,
+              legendPlacement: common.LegendPlacement.Bottom,
+              overrides: [fixedColorByName('RetransSegs/s', PALETTE.warn)],
               targets: [
                 promRangeQuery(
-                  'rate(node_netstat_Tcp_RetransSegs{instance="$instance"}[$__rate_interval])',
+                  'rate(node_netstat_Tcp_RetransSegs{instance="$instance"}[$__interval])',
                   'RetransSegs/s',
                   'A',
-                ),
-                promRangeQuery(
-                  'rate(node_netstat_TcpExt_ListenDrops{instance="$instance"}[$__rate_interval])',
-                  'ListenDrops/s',
-                  'B',
-                ),
-                promRangeQuery(
-                  'rate(node_netstat_TcpExt_ListenOverflows{instance="$instance"}[$__rate_interval])',
-                  'ListenOverflows/s',
-                  'C',
-                ),
-                promRangeQuery(
-                  'rate(node_netstat_Tcp_InErrs{instance="$instance"}[$__rate_interval])',
-                  'TcpInErrs/s',
-                  'D',
                 ),
               ],
             }),
           },
           {
-            w: 12,
+            w: 8,
+            h: 7,
+            panel: stackedBarTimeSeriesPanel({
+              title: 'TCP Listen Drops & Errors',
+              description: 'Rare kernel TCP listen-queue drop/overflow and input error counts per bucket (min 5m interval, reset-safe bucketDelta).',
+              datasource: PROMETHEUS_DS,
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'events / bucket',
+              decimals: 0,
+              noValue: '0 (Clean)',
+              legendPlacement: common.LegendPlacement.Bottom,
+              overrides: [
+                fixedColorByName('ListenDrops', PALETTE.error),
+                fixedColorByName('ListenOverflows', PALETTE.crit),
+                fixedColorByName('TcpInErrs', PALETTE.warn),
+              ],
+              targets: [
+                promRangeQuery(
+                  bucketDelta('node_netstat_TcpExt_ListenDrops', 'instance="$instance"'),
+                  'ListenDrops',
+                  'A',
+                ),
+                promRangeQuery(
+                  bucketDelta('node_netstat_TcpExt_ListenOverflows', 'instance="$instance"'),
+                  'ListenOverflows',
+                  'B',
+                ),
+                promRangeQuery(
+                  bucketDelta('node_netstat_Tcp_InErrs', 'instance="$instance"'),
+                  'TcpInErrs',
+                  'C',
+                ),
+              ],
+            }),
+          },
+          {
+            w: 8,
             h: 7,
             panel: lineTimeSeriesPanel({
               title: 'Runnable vs. I/O-Blocked Processes',
               description: 'Distinguishes CPU-bound load (runnable) from disk/I/O-bound load (blocked).',
               datasource: PROMETHEUS_DS,
               decimals: 0,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 fixedColorByName('Runnable', PALETTE.ok),
                 fixedColorByName('I/O Blocked', PALETTE.error),

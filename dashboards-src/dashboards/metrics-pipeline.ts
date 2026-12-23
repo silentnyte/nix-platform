@@ -4,11 +4,14 @@ import { buildMetricsDashboard } from '../lib/contract';
 import { clickToFilterLink, drilldownLink } from '../lib/links';
 import { PALETTE, severityThresholds } from '../lib/palette';
 import {
+  bucketDelta,
   kpiStatPanel,
   lineTimeSeriesPanel,
   promInstantQuery,
   promRangeQuery,
   rankedTablePanel,
+  rareEventDelta,
+  stackedBarTimeSeriesPanel,
 } from '../lib/panels';
 import { PROMETHEUS_DS } from '../lib/registry';
 import { prometheusQueryVar } from '../lib/variables';
@@ -219,6 +222,7 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               unit: 's',
               decimals: 1,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 {
                   matcher: { id: 'byRegexp', options: '/^loki_retries\\/s /' },
@@ -282,15 +286,18 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 7,
-            panel: lineTimeSeriesPanel({
+            panel: stackedBarTimeSeriesPanel({
               title: 'Loki Discarded Samples by Reason',
-              description: 'Rejected samples grouped by reason (empty when ingestion is healthy).',
+              description: 'Rejected sample counts per bucket grouped by reason (min 5m interval; uses rareEventDelta because reason series are created lazily on first discard).',
               datasource: PROMETHEUS_DS,
-              unit: 'ops',
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'samples / bucket',
+              decimals: 0,
               noValue: '0 (No discarded samples)',
               targets: [
                 promRangeQuery(
-                  'sum by (instance, reason) (rate(loki_discarded_samples_total{instance=~"$instance"}[$__rate_interval]))',
+                  `sum by (instance, reason) (${rareEventDelta('loki_discarded_samples_total')})`,
                   '{{instance}} {{reason}}',
                 ),
               ],
@@ -333,20 +340,23 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 7,
-            panel: lineTimeSeriesPanel({
-              title: 'Rule & Alert Evaluation Failures (15m)',
-              description: 'Failed Loki Ruler and Prometheus alerting rule evaluations over rolling 15m windows.',
+            panel: stackedBarTimeSeriesPanel({
+              title: 'Rule & Alert Evaluation Failures',
+              description: 'Failed Loki Ruler (lazy series via rareEventDelta) and Prometheus rule (continuous series via bucketDelta) evaluations per bucket (min 5m interval).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'failures / bucket',
               decimals: 0,
-              softMax: 2,
+              noValue: '0 (No failures)',
               targets: [
                 promRangeQuery(
-                  'sum(increase(loki_ruler_evaluations_failed_total{instance=~"$instance"}[15m])) or vector(0)',
+                  `sum(${rareEventDelta('loki_ruler_evaluations_failed_total')})`,
                   'Loki Ruler Failures',
                   'A',
                 ),
                 promRangeQuery(
-                  'sum(increase(prometheus_rule_evaluation_failures_total{instance=~"$instance"}[15m])) or vector(0)',
+                  `sum(${bucketDelta('prometheus_rule_evaluation_failures_total')})`,
                   'Prometheus Rule Failures',
                   'B',
                 ),

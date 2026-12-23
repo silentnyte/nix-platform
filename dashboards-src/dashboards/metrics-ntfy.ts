@@ -3,10 +3,13 @@ import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildMetricsDashboard } from '../lib/contract';
 import { PALETTE, fixedColorByName, severityThresholds } from '../lib/palette';
 import {
+  bucketDelta,
   kpiStatPanel,
   lineTimeSeriesPanel,
   promInstantQuery,
   promRangeQuery,
+  rareEventDelta,
+  stackedBarTimeSeriesPanel,
 } from '../lib/panels';
 import { PROMETHEUS_DS } from '../lib/registry';
 import { prometheusQueryVar } from '../lib/variables';
@@ -106,29 +109,21 @@ export function buildMetricsNtfyDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 8,
-            panel: lineTimeSeriesPanel({
+            panel: stackedBarTimeSeriesPanel({
               title: 'Messages Published & Failures',
-              description: 'Successful and failed message publish rates (messages/min).',
+              description: 'Whole-number message counts per bucket (min 5m interval). Uses counter delta via offset $__interval (omits a new series\' first bucket and undercounts across resets).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
               unit: 'short',
-              axisLabel: 'msgs/min',
-              decimals: 2,
-              showPoints: common.VisibilityMode.Auto,
+              axisLabel: 'msgs / bucket',
+              decimals: 0,
               overrides: [
                 fixedColorByName('Published', PALETTE.ok),
                 fixedColorByName('Failed', PALETTE.error),
               ],
               targets: [
-                promRangeQuery(
-                  'sum(rate(ntfy_messages_published_success{instance=~"$instance"}[$__rate_interval]) * 60)',
-                  'Published',
-                  'A',
-                ),
-                promRangeQuery(
-                  'sum(rate(ntfy_messages_published_failure{instance=~"$instance"}[$__rate_interval]) * 60)',
-                  'Failed',
-                  'B',
-                ),
+                promRangeQuery(`sum(${bucketDelta('ntfy_messages_published_success')})`, 'Published', 'A'),
+                promRangeQuery(`sum(${bucketDelta('ntfy_messages_published_failure')})`, 'Failed', 'B'),
               ],
             }),
           },
@@ -137,13 +132,16 @@ export function buildMetricsNtfyDashboard(): dashboard.Dashboard {
             h: 8,
             panel: lineTimeSeriesPanel({
               title: 'HTTP Requests by Status Code',
-              description: 'HTTP request rate grouped by status code and method.',
+              description: 'HTTP request rate grouped by status code and method (min 5m interval with thin unfilled line to smooth low-rate variance without skipping data at long ranges).',
               datasource: PROMETHEUS_DS,
+              interval: '5m',
+              lineWidth: 1,
+              fillOpacity: 0,
               unit: 'reqps',
               decimals: 3,
               targets: [
                 promRangeQuery(
-                  'sum by (http_code, http_method) (rate(ntfy_http_requests_total{instance=~"$instance"}[$__rate_interval]))',
+                  'sum by (http_code, http_method) (rate(ntfy_http_requests_total{instance=~"$instance"}[$__interval]))',
                   '{{http_method}} {{http_code}}',
                 ),
               ],
@@ -152,17 +150,18 @@ export function buildMetricsNtfyDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 7,
-            panel: lineTimeSeriesPanel({
+            panel: stackedBarTimeSeriesPanel({
               title: 'HTTP Errors by ntfy Code',
-              description: 'Non-200 HTTP request rate grouped by HTTP status and ntfy error code.',
+              description: 'Non-200 HTTP error counts per bucket (min 5m interval). Uses 1d lookback with 0-baseline fallback so rare first-bucket bursts (401/429/500) are captured; cross-check exact totals in logs.',
               datasource: PROMETHEUS_DS,
-              unit: 'reqps',
-              decimals: 3,
-              softMax: 1,
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'errors / bucket',
+              decimals: 0,
               noValue: '0 (Clean)',
               targets: [
                 promRangeQuery(
-                  'sum by (http_code, ntfy_code) (rate(ntfy_http_requests_total{instance=~"$instance", http_code!="200"}[$__rate_interval]))',
+                  `sum by (http_code, ntfy_code) (${rareEventDelta('ntfy_http_requests_total', 'instance=~"$instance", http_code!="200"')})`,
                   'HTTP {{http_code}} (ntfy {{ntfy_code}})',
                 ),
               ],
@@ -216,38 +215,20 @@ export function buildMetricsNtfyDashboard(): dashboard.Dashboard {
           {
             w: 12,
             h: 7,
-            panel: lineTimeSeriesPanel({
+            panel: stackedBarTimeSeriesPanel({
               title: 'Delivery Channels (Email / UnifiedPush / Push)',
-              description: 'Outgoing/incoming channel rates across email, UnifiedPush, Firebase, and Matrix integrations.',
+              description: 'Whole-number event counts per bucket across email, UnifiedPush, Firebase, and Matrix integrations (min 5m interval).',
               datasource: PROMETHEUS_DS,
-              unit: 'ops',
-              decimals: 3,
+              interval: '5m',
+              unit: 'short',
+              axisLabel: 'events / bucket',
+              decimals: 0,
               targets: [
-                promRangeQuery(
-                  'sum(rate(ntfy_emails_sent_success{instance=~"$instance"}[$__rate_interval]))',
-                  'Email Sent',
-                  'A',
-                ),
-                promRangeQuery(
-                  'sum(rate(ntfy_emails_received_success{instance=~"$instance"}[$__rate_interval]))',
-                  'Email Received',
-                  'B',
-                ),
-                promRangeQuery(
-                  'sum(rate(ntfy_unifiedpush_published_success{instance=~"$instance"}[$__rate_interval]))',
-                  'UnifiedPush',
-                  'C',
-                ),
-                promRangeQuery(
-                  'sum(rate(ntfy_firebase_published_success{instance=~"$instance"}[$__rate_interval]))',
-                  'Firebase',
-                  'D',
-                ),
-                promRangeQuery(
-                  'sum(rate(ntfy_matrix_published_success{instance=~"$instance"}[$__rate_interval]))',
-                  'Matrix',
-                  'E',
-                ),
+                promRangeQuery(`sum(${bucketDelta('ntfy_emails_sent_success')})`, 'Email Sent', 'A'),
+                promRangeQuery(`sum(${bucketDelta('ntfy_emails_received_success')})`, 'Email Received', 'B'),
+                promRangeQuery(`sum(${bucketDelta('ntfy_unifiedpush_published_success')})`, 'UnifiedPush', 'C'),
+                promRangeQuery(`sum(${bucketDelta('ntfy_firebase_published_success')})`, 'Firebase', 'D'),
+                promRangeQuery(`sum(${bucketDelta('ntfy_matrix_published_success')})`, 'Matrix', 'E'),
               ],
             }),
           },
@@ -280,6 +261,7 @@ export function buildMetricsNtfyDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               unit: 'percent',
               decimals: 1,
+              legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 {
                   matcher: { id: 'byRegexp', options: '/^RSS /' },

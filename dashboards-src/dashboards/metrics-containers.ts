@@ -180,7 +180,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
         panels: [
           {
             w: 12,
-            h: 8,
+            h: 10,
             panel: lineTimeSeriesPanel({
               title: 'Containers — CPU % (per core, SymLog2)',
               description: 'All matching containers (% of 1 core; base-2 SymLog Y-axis with 0.25% threshold keeps quiet hosts like vps and 100%+ bursts both cleanly ticked).',
@@ -200,7 +200,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           },
           {
             w: 12,
-            h: 8,
+            h: 10,
             panel: lineTimeSeriesPanel({
               title: 'Containers — Memory Usage',
               description: 'Resident memory usage across all matching containers.',
@@ -224,13 +224,14 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
         panels: [
           {
             w: 12,
-            h: 8,
+            h: 10,
             panel: lineTimeSeriesPanel({
               title: 'Containers — Network (RX ↑ / TX ↓)',
               description: 'Receive (positive) and transmit (mirrored negative) throughput across all matching containers.',
               datasource: PROMETHEUS_DS,
               unit: 'Bps',
               min: null,
+              legendSortBy: 'Max',
               overrides: [negateYByRegexp('/^TX /')],
               targets: [
                 promRangeQuery(
@@ -248,13 +249,14 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           },
           {
             w: 12,
-            h: 8,
+            h: 10,
             panel: lineTimeSeriesPanel({
               title: 'Containers — Block I/O (Read ↑ / Write ↓)',
               description: 'Block device read (positive) and write (mirrored negative) rates across all matching containers.',
               datasource: PROMETHEUS_DS,
               unit: 'Bps',
               min: null,
+              legendSortBy: 'Max',
               overrides: [negateYByRegexp('/^Write /')],
               targets: [
                 promRangeQuery(
