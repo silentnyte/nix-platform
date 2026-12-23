@@ -41,6 +41,7 @@ Each repository maintains its own scope and explicit documentation. Refer to ind
 | **[nix-system-modules](nix-system-modules/README.md)** | `nsModules.*` | Reusable host-level NixOS modules (Podman host setup, Tailscale, persistence, Node Exporter, CrowdSec bouncer). | [System Modules README](nix-system-modules/README.md) |
 | **[hm-modules](hm-modules/README.md)** | `hmModules.*` | Reusable Home Manager user environment modules (shell configuration, Neovim via NVF, Git, user-level Podman). | [HM Modules README](hm-modules/README.md) |
 | **[nix-quadlet-stacks](nix-quadlet-stacks/README.md)** | `hmStacks.*` | Declarative rootless Podman Quadlet container stacks managed via Home Manager (over 30 services, Traefik ingress, OIDC). | [Quadlet Stacks README](nix-quadlet-stacks/README.md) |
+| **`dashboards-src/`** | `—` (DaC) | TypeScript (`@grafana/grafana-foundation-sdk`) Dashboards-as-Code generator compiling Grafana JSONs into `nix-quadlet-stacks` and `nix-system-modules`. Kept outside `path:` flake inputs so `node_modules/` never enters `/nix/store`. | `npm run build` / `npm run check` |
 | **`nix-private`** | `—` (Private) | Private registry for host topologies, user accounts, encrypted SOPS secrets, and the gitignored operator age key (`secrets/keys.txt`, excluded from Nix evaluation via `git+file://`). Excluded from public commits. | [Privacy Guidelines](AGENTS.md#2-privacy--sensitive-data-protection) |
 
 ---

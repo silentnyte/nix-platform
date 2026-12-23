@@ -14,11 +14,14 @@ import {
 import { PROMETHEUS_DS } from '../lib/registry';
 import { prometheusQueryVar } from '../lib/variables';
 
-// Multi-host safe join attaching container `name` without requiring `--collector.enhance-metrics`
-// (keeps legacy podman-exporter/grafana_dashboard.json working until cutover).
-function withContainerName(metricExpr: string): string {
-  return `(${metricExpr}) * on(instance, id) group_left(name) podman_container_info{instance=~"$instance", name=~"$container"}`;
-}
+// Native `name` label selector (requires podman-exporter `--collector.enhance-metrics`)
+const SEL = 'instance=~"$instance", name=~"$container"';
+// Separate per-metric top-12 selectors pinned with @ end() so memory-heavy idle containers remain visible.
+// Sum RX+TX / Read+Write separately (matching multiple __name__ values inside a single rate() causes duplicate labelsets).
+const CPU_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_cpu_seconds_total{${SEL}}[$__range] @ end())))`;
+const MEM_TOP12 = `topk(12, max by (instance, name) (max_over_time(podman_container_mem_usage_bytes{${SEL}}[$__range] @ end())))`;
+const NET_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_net_input_total{${SEL}}[$__range] @ end())) + sum by (instance, name) (rate(podman_container_net_output_total{${SEL}}[$__range] @ end())))`;
+const BLK_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__range] @ end())) + sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__range] @ end())))`;
 
 const STATE_MAPPINGS: dashboard.ValueMapping[] = [
   {
@@ -58,7 +61,7 @@ const HOST_FILTER_LINK = clickToFilterLink({
 });
 
 const HOST_LOGS_LINK = drilldownLink({
-  title: 'View host logs',
+  title: 'Inspect host logs',
   targetUid: 'logs-system',
   setVars: {
     instance: { source: 'field', key: 'Host' },
@@ -76,7 +79,7 @@ const CONTAINER_FILTER_LINK = drilldownLink({
 });
 
 const LOGS_LINK = drilldownLink({
-  title: 'View container logs',
+  title: 'Inspect container logs',
   targetUid: 'logs-system',
   setVars: {
     instance: { source: 'field', key: 'Host' },
@@ -112,9 +115,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           title: 'Running Containers',
           description: 'Total containers currently in state=running (2) matching host and container filters (includes pod *-infra pause containers).',
           datasource: PROMETHEUS_DS,
-          target: promInstantQuery(
-            `count(${withContainerName('podman_container_state{instance=~"$instance"} == 2')}) or vector(0)`,
-          ),
+          target: promInstantQuery(`count(podman_container_state{${SEL}} == 2) or vector(0)`),
           decimals: 0,
           color: PALETTE.ok,
         }),
@@ -125,9 +126,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           title: 'Unhealthy Containers',
           description: 'Containers reporting health=unhealthy (1).',
           datasource: PROMETHEUS_DS,
-          target: promInstantQuery(
-            `count(${withContainerName('podman_container_health{instance=~"$instance"} == 1')}) or vector(0)`,
-          ),
+          target: promInstantQuery(`count(podman_container_health{${SEL}} == 1) or vector(0)`),
           decimals: 0,
           thresholds: severityThresholds(1, 2),
         }),
@@ -138,9 +137,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           title: 'Stopped / Exited',
           description: 'Containers not in running state (created, stopped, paused, exited).',
           datasource: PROMETHEUS_DS,
-          target: promInstantQuery(
-            `count(${withContainerName('podman_container_state{instance=~"$instance"} != 2')}) or vector(0)`,
-          ),
+          target: promInstantQuery(`count(podman_container_state{${SEL}} != 2) or vector(0)`),
           decimals: 0,
           thresholds: severityThresholds(1, 3),
         }),
@@ -151,9 +148,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           title: 'Restarts (1h)',
           description: 'In-place container restarts in the last hour via changes(podman_container_started_seconds[1h]). Recreated containers get a new ID — check Uptime for recreates.',
           datasource: PROMETHEUS_DS,
-          target: promInstantQuery(
-            `sum(${withContainerName('changes(podman_container_started_seconds{instance=~"$instance"}[1h])')}) or vector(0)`,
-          ),
+          target: promInstantQuery(`sum(changes(podman_container_started_seconds{${SEL}}[1h])) or vector(0)`),
           decimals: 0,
           thresholds: severityThresholds(1, 3),
         }),
@@ -164,9 +159,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
           title: 'Total Container Memory',
           description: 'Aggregate RAM usage across all matching containers.',
           datasource: PROMETHEUS_DS,
-          target: promRangeQuery(
-            `sum(${withContainerName('podman_container_mem_usage_bytes{instance=~"$instance"}')})`,
-          ),
+          target: promRangeQuery(`sum(podman_container_mem_usage_bytes{${SEL}})`),
           unit: 'bytes',
           decimals: 1,
           graphMode: common.BigValueGraphMode.Area,
@@ -182,8 +175,8 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
             w: 12,
             h: 10,
             panel: lineTimeSeriesPanel({
-              title: 'Containers — CPU % (per core, SymLog2)',
-              description: 'All matching containers (% of 1 core; base-2 SymLog Y-axis with 0.25% threshold keeps quiet hosts like vps and 100%+ bursts both cleanly ticked).',
+              title: 'Containers — CPU % (Top 12, SymLog2)',
+              description: 'Top 12 containers by CPU rate over the selected range (pinned via @ end(), % of 1 core; base-2 SymLog Y-axis with 0.25% threshold keeps quiet hosts like vps and 100%+ bursts both cleanly ticked).',
               datasource: PROMETHEUS_DS,
               unit: 'percent',
               decimals: 1,
@@ -192,7 +185,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               legendSortBy: 'Mean',
               targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_cpu_seconds_total{instance=~"$instance"}[$__rate_interval]) * 100')})`,
+                  `sum by (instance, name) (rate(podman_container_cpu_seconds_total{${SEL}}[$__rate_interval]) * 100) and on (instance, name) ${CPU_TOP12}`,
                   '{{instance}}/{{name}}',
                 ),
               ],
@@ -202,8 +195,8 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
             w: 12,
             h: 10,
             panel: lineTimeSeriesPanel({
-              title: 'Containers — Memory Usage',
-              description: 'Resident memory usage across all matching containers.',
+              title: 'Containers — Memory Usage (Top 12)',
+              description: 'Top 12 containers by peak resident memory usage over the selected range (pinned via @ end(), ranked separately from CPU so idle memory-heavy containers stay visible).',
               datasource: PROMETHEUS_DS,
               unit: 'bytes',
               decimals: 1,
@@ -211,7 +204,7 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               legendSortBy: 'Max',
               targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('podman_container_mem_usage_bytes{instance=~"$instance"}')})`,
+                  `sum by (instance, name) (podman_container_mem_usage_bytes{${SEL}}) and on (instance, name) ${MEM_TOP12}`,
                   '{{instance}}/{{name}}',
                 ),
               ],
@@ -226,8 +219,8 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
             w: 12,
             h: 10,
             panel: lineTimeSeriesPanel({
-              title: 'Containers — Network (RX ↑ / TX ↓)',
-              description: 'Receive (positive) and transmit (mirrored negative) throughput across all matching containers.',
+              title: 'Containers — Network (RX ↑ / TX ↓, Top 12)',
+              description: 'Receive (positive) and transmit (mirrored negative) throughput for the top 12 containers by combined RX+TX rate over the selected range (pinned via @ end()).',
               datasource: PROMETHEUS_DS,
               unit: 'Bps',
               min: null,
@@ -235,12 +228,12 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               overrides: [negateYByRegexp('/^TX /')],
               targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_net_input_total{instance=~"$instance"}[$__rate_interval])')})`,
+                  `sum by (instance, name) (rate(podman_container_net_input_total{${SEL}}[$__rate_interval])) and on (instance, name) ${NET_TOP12}`,
                   'RX {{instance}}/{{name}}',
                   'A',
                 ),
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_net_output_total{instance=~"$instance"}[$__rate_interval])')})`,
+                  `sum by (instance, name) (rate(podman_container_net_output_total{${SEL}}[$__rate_interval])) and on (instance, name) ${NET_TOP12}`,
                   'TX {{instance}}/{{name}}',
                   'B',
                 ),
@@ -251,8 +244,8 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
             w: 12,
             h: 10,
             panel: lineTimeSeriesPanel({
-              title: 'Containers — Block I/O (Read ↑ / Write ↓)',
-              description: 'Block device read (positive) and write (mirrored negative) rates across all matching containers.',
+              title: 'Containers — Block I/O (Read ↑ / Write ↓, Top 12)',
+              description: 'Block device read (positive) and write (mirrored negative) rates for the top 12 containers by combined Read+Write rate over the selected range (pinned via @ end()).',
               datasource: PROMETHEUS_DS,
               unit: 'Bps',
               min: null,
@@ -260,12 +253,12 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               overrides: [negateYByRegexp('/^Write /')],
               targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_block_input_total{instance=~"$instance"}[$__rate_interval])')})`,
+                  `sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_TOP12}`,
                   'Read {{instance}}/{{name}}',
                   'A',
                 ),
                 promRangeQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_block_output_total{instance=~"$instance"}[$__rate_interval])')})`,
+                  `sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_TOP12}`,
                   'Write {{instance}}/{{name}}',
                   'B',
                 ),
@@ -287,9 +280,10 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               maxDataPoints: 60,
               decimals: 0,
               axisLabel: 'starts',
+              noValue: 'No events in results',
               targets: [
                 promRangeQuery(
-                  `count by (instance, name) (${withContainerName('((time() - podman_container_started_seconds{instance=~"$instance"}) >= 30 and (time() - podman_container_started_seconds{instance=~"$instance"}) < (($__interval_ms / 1000) + 30))')})`,
+                  `count by (instance, name) ((time() - podman_container_started_seconds{${SEL}}) >= 30 and (time() - podman_container_started_seconds{${SEL}}) < (($__interval_ms / 1000) + 30))`,
                   '{{instance}}/{{name}}',
                 ),
               ],
@@ -309,48 +303,28 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
               datasource: PROMETHEUS_DS,
               sortByHeader: 'Memory',
               targets: [
+                promInstantQuery(`max by (instance, name) (podman_container_state{${SEL}})`, undefined, 'A'),
+                promInstantQuery(`max by (instance, name) (podman_container_health{${SEL}})`, undefined, 'B'),
                 promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_state{instance=~"$instance"}')})`,
-                  undefined,
-                  'A',
-                ),
-                promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_health{instance=~"$instance"}')})`,
-                  undefined,
-                  'B',
-                ),
-                promInstantQuery(
-                  `sum by (instance, name) (${withContainerName('rate(podman_container_cpu_seconds_total{instance=~"$instance"}[5m]) * 100')})`,
+                  `sum by (instance, name) (rate(podman_container_cpu_seconds_total{${SEL}}[5m]) * 100)`,
                   undefined,
                   'C',
                 ),
+                promInstantQuery(`max by (instance, name) (podman_container_mem_usage_bytes{${SEL}})`, undefined, 'D'),
                 promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_mem_usage_bytes{instance=~"$instance"}')})`,
-                  undefined,
-                  'D',
-                ),
-                promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_mem_usage_bytes{instance=~"$instance"} / (podman_container_mem_limit_bytes{instance=~"$instance"} > 0) * 100')})`,
+                  `max by (instance, name) (podman_container_mem_usage_bytes{${SEL}} / (podman_container_mem_limit_bytes{${SEL}} > 0) * 100)`,
                   undefined,
                   'I',
                 ),
+                promInstantQuery(`max by (instance, name) (podman_container_pids{${SEL}})`, undefined, 'E'),
                 promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_pids{instance=~"$instance"}')})`,
-                  undefined,
-                  'E',
-                ),
-                promInstantQuery(
-                  `max by (instance, name) (${withContainerName('(time() - (podman_container_started_seconds{instance=~"$instance"} > 0)) and (podman_container_state{instance=~"$instance"} == 2)')})`,
+                  `max by (instance, name) ((time() - (podman_container_started_seconds{${SEL}} > 0)) and (podman_container_state{${SEL}} == 2))`,
                   undefined,
                   'F',
                 ),
+                promInstantQuery(`max by (instance, name) (podman_container_exit_code{${SEL}})`, undefined, 'G'),
                 promInstantQuery(
-                  `max by (instance, name) (${withContainerName('podman_container_exit_code{instance=~"$instance"}')})`,
-                  undefined,
-                  'G',
-                ),
-                promInstantQuery(
-                  `sum by (instance, name) (${withContainerName('changes(podman_container_started_seconds{instance=~"$instance"}[1h])')})`,
+                  `sum by (instance, name) (changes(podman_container_started_seconds{${SEL}}[1h]))`,
                   undefined,
                   'H',
                 ),

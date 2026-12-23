@@ -1,7 +1,7 @@
 import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildMetricsDashboard } from '../lib/contract';
-import { drilldownLink } from '../lib/links';
+import { clickToFilterLink, drilldownLink } from '../lib/links';
 import { PALETTE, fixedColorByName, severityThresholds } from '../lib/palette';
 import {
   kpiStatPanel,
@@ -176,7 +176,7 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
             h: 7,
             panel: rankedTablePanel({
               title: 'Parser Health by Acquisition Source',
-              description: 'Parsed vs. unparsed line counts per host and acquisition source over the selected range. Click a host to inspect CrowdSec logs.',
+              description: 'Parsed vs. unparsed line counts per host and acquisition source over the selected range. Click a host to filter this dashboard or inspect CrowdSec logs.',
               datasource: PROMETHEUS_DS,
               sortByHeader: 'Parsed OK',
               targets: [
@@ -197,8 +197,15 @@ export function buildMetricsCrowdsecDashboard(): dashboard.Dashboard {
                   header: 'Host',
                   width: 90,
                   dataLinks: [
+                    clickToFilterLink({
+                      title: 'Filter by host',
+                      variable: 'instance',
+                      source: 'field',
+                      key: 'Host',
+                      preserveVars: [],
+                    }),
                     drilldownLink({
-                      title: 'View CrowdSec logs',
+                      title: 'Inspect CrowdSec logs',
                       targetUid: 'logs-system',
                       setVars: {
                         instance: { source: 'field', key: 'Host' },

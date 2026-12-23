@@ -1,7 +1,7 @@
 import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildMetricsDashboard } from '../lib/contract';
-import { drilldownLink } from '../lib/links';
+import { clickToFilterLink, drilldownLink } from '../lib/links';
 import {
   PALETTE,
   httpStatusOverrides,
@@ -299,7 +299,7 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
             h: 9,
             panel: rankedTablePanel({
               title: 'Routers Overview',
-              description: 'Per-router request volume, 4xx/5xx error counts, and P95 latency over the selected range. Click a router to jump straight to its access logs.',
+              description: 'Per-router request volume, 4xx/5xx error counts, and P95 latency over the selected range. Click a host or router to filter this dashboard or jump to its access logs.',
               datasource: PROMETHEUS_DS,
               sortByHeader: 'Requests',
               targets: [
@@ -330,8 +330,15 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
                   header: 'Host',
                   width: 90,
                   dataLinks: [
+                    clickToFilterLink({
+                      title: 'Filter by host',
+                      variable: 'instance',
+                      source: 'field',
+                      key: 'Host',
+                      preserveVars: ['entrypoint', 'router', 'service'],
+                    }),
                     drilldownLink({
-                      title: 'View Traefik access logs (host)',
+                      title: 'Inspect host access logs',
                       targetUid: 'logs-traefik',
                       setVars: { instance: { source: 'field', key: 'Host' } },
                     }),
@@ -342,7 +349,16 @@ export function buildMetricsTraefikDashboard(): dashboard.Dashboard {
                   header: 'Router',
                   dataLinks: [
                     drilldownLink({
-                      title: 'View router access logs',
+                      title: 'Filter by host & router',
+                      targetUid: 'metrics-traefik',
+                      setVars: {
+                        instance: { source: 'field', key: 'Host' },
+                        router: { source: 'field', key: 'Router' },
+                      },
+                      preserveVars: ['entrypoint', 'service'],
+                    }),
+                    drilldownLink({
+                      title: 'Inspect router access logs',
                       targetUid: 'logs-traefik',
                       setVars: {
                         instance: { source: 'field', key: 'Host' },

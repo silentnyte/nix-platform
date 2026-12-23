@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard, buildMetricsDashboard } from './contract';
-import { createSiblingLinks, clickToFilterLink, drilldownLink } from './links';
+import { clickToFilterLink, drilldownLink } from './links';
 import { PALETTE, negateYByName, percentThresholds, severityOverrides, severityThresholds } from './palette';
 import {
   bucketDelta,
@@ -96,7 +96,7 @@ const sampleLogDash = buildLogDashboard({
 const logCheck = validateDashboard(sampleLogDash);
 assert.equal(logCheck.valid, true, `Log dashboard validation failed: ${logCheck.errors.join('; ')}`);
 assert.equal(sampleLogDash.panels?.length, 12, 'Expected 4 KPIs + 2 charts + 2 rows + 3 breakdowns + 1 logs = 12 panels');
-assert.equal(sampleLogDash.links?.length, 3, 'Expected 2 sibling log links + 1 All Suites dropdown = 3 links');
+assert.equal(sampleLogDash.links?.length ?? 0, 0, 'Expected no top-bar dashboard links');
 
 // 2. Verify negative validator checks (overlap, legacy vars, override __all_variables, collapsed row overlap)
 const brokenDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
@@ -255,18 +255,7 @@ const collapsedOverlapCheck = validateDashboard(badCollapsedDash);
 assert.equal(collapsedOverlapCheck.valid, false, 'Expected collapsed row child overlap validator to fail');
 assert.ok(collapsedOverlapCheck.errors.some((e) => e.includes('collapsed row')), 'Expected collapsed row overlap error');
 
-// 4. Verify multi -> single vs single -> multi top-bar instance link preservation
-const containersLinks = createSiblingLinks('metrics-containers').map((l) => l.build());
-const toHostFromMulti = containersLinks.find((l) => l.url?.startsWith('/d/metrics-host'));
-assert.ok(toHostFromMulti && !toHostFromMulti.url!.includes('instance:queryparam'), 'Expected multi -> single link to omit var-instance');
-const toPipelineFromMulti = containersLinks.find((l) => l.url?.startsWith('/d/metrics-pipeline'));
-assert.ok(toPipelineFromMulti && toPipelineFromMulti.url!.includes('instance:queryparam'), 'Expected multi -> multi link to preserve var-instance');
-
-const hostLinks = createSiblingLinks('metrics-host').map((l) => l.build());
-const toContainersFromSingle = hostLinks.find((l) => l.url?.startsWith('/d/metrics-containers'));
-assert.ok(toContainersFromSingle && toContainersFromSingle.url!.includes('instance:queryparam'), 'Expected single -> multi link to preserve var-instance');
-
-// 5. Verify new structural validator checks (duplicate refId, undefined var, table integrity, dashboard links) and PromQL @ end() allowance
+// 4. Verify new structural validator checks (duplicate refId, undefined var, table integrity, dashboard links) and PromQL @ end() allowance
 const dupRefDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
 (dupRefDash.panels![4] as dashboard.Panel).targets!.push(
   lokiRangeQuery('sum(count_over_time({instance=~"$instance"}[$__auto]))', 'dup', 'A').build(),
@@ -320,12 +309,40 @@ assert.equal(hm.type, 'heatmap', 'Expected heatmap panel type');
 const cVar = constantVar('blocky_url', 'https://blocky.example.com').build();
 assert.equal(cVar.type, 'constant', 'Expected constant variable type');
 assert.equal(cVar.query, 'https://blocky.example.com', 'Expected constant variable query value');
+assert.equal(cVar.current?.value, 'https://blocky.example.com', 'Expected constant variable current.value');
 
 // 7. Verify PromQL delta helper shapes (behavior tested via promtool in lib/promql_deltas.test.yml)
 const bd = bucketDelta('test_total', 'instance=~"$instance"');
-assert.ok(bd.includes('offset $__interval') && bd.includes('< 0'), 'Expected reset-safe bucketDelta expression');
+assert.ok(bd.includes('offset $__interval') && bd.includes('< 0') && bd.includes('+ 0) and'), 'Expected reset-safe __name__-stripped bucketDelta expression');
 assert.ok(!bd.includes('last_over_time'), 'bucketDelta must not fall back to 0 on missing earlier sample');
 const rd = rareEventDelta('lazy_err_total', 'instance=~"$instance"', '1d');
-assert.ok(rd.includes('last_over_time(') && rd.includes('offset $__interval') && rd.includes('or lazy_err_total'), 'Expected reset-safe rareEventDelta expression');
+assert.ok(rd.includes('last_over_time(') && rd.includes('offset $__interval') && rd.includes('or (lazy_err_total{instance=~"$instance"} + 0)'), 'Expected reset-safe __name__-stripped rareEventDelta expression');
+
+// 7. Verify Loki panel negative-only stream selector and canvas button endpoint var checks
+const negOnlyLokiDash = JSON.parse(JSON.stringify(sampleLogDash)) as typeof sampleLogDash;
+(negOnlyLokiDash.panels![0] as dashboard.Panel).targets![0] = lokiInstantQuery(
+  'sum(count_over_time({job!~"traefik-access|blocky-queries"}[$__range]))',
+).build();
+const negOnlyCheck = validateDashboard(negOnlyLokiDash);
+assert.equal(negOnlyCheck.valid, false, 'Expected negative-only Loki panel selector check to fail');
+assert.ok(negOnlyCheck.errors.some((e) => e.includes('no positive matcher')), 'Expected no positive matcher error');
+
+const badCanvasDash = JSON.parse(JSON.stringify(sampleMetricsDash)) as typeof sampleMetricsDash;
+(badCanvasDash.panels![0] as unknown as Record<string, unknown>).type = 'canvas';
+(badCanvasDash.panels![0] as unknown as Record<string, unknown>).options = {
+  root: {
+    name: 'Element 1',
+    type: 'frame',
+    elements: [
+      {
+        name: 'Bad Button',
+        config: { api: { endpoint: '${missing_canvas_url}/api/test' } },
+      },
+    ],
+  },
+};
+const badCanvasCheck = validateDashboard(badCanvasDash);
+assert.equal(badCanvasCheck.valid, false, 'Expected canvas button undefined var check to fail');
+assert.ok(badCanvasCheck.errors.some((e) => e.includes('$missing_canvas_url')), 'Expected $missing_canvas_url error');
 
 console.log('ALL SMOKE TESTS PASSED (Log Suite contract, validator structural checks, link cardinality, Metrics archetype & Wave 3 helpers).');

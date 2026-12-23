@@ -84,7 +84,8 @@ export function promInstantQuery(expr: string, legendFormat?: string, refId = 'A
 export function bucketDelta(metric: string, selector = 'instance=~"$instance"'): string {
   const cur = `${metric}{${selector}}`;
   const diff = `(${cur} - (${cur} offset $__interval))`;
-  return `(${diff} >= 0) or (${cur} and (${diff} < 0))`;
+  // `+ 0` strips `__name__` on the reset branch to match `diff` so series identity never splits across reboots
+  return `(${diff} >= 0) or ((${cur} + 0) and (${diff} < 0))`;
 }
 
 /**
@@ -100,7 +101,8 @@ export function rareEventDelta(
 ): string {
   const cur = `${metric}{${selector}}`;
   const prev = `(last_over_time(${cur}[${lookback}] offset $__interval) or (${cur} * 0))`;
-  return `((${cur} - ${prev}) >= 0) or ${cur}`;
+  // `+ 0` strips `__name__` on the fallback branch to match `${cur} - ${prev}`
+  return `((${cur} - ${prev}) >= 0) or (${cur} + 0)`;
 }
 
 export interface KpiStatOptions {

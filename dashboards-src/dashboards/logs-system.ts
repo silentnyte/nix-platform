@@ -1,4 +1,3 @@
-import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard } from '../lib/contract';
 import { clickToFilterLink } from '../lib/links';
@@ -12,11 +11,11 @@ import {
 } from '../lib/panels';
 import { lokiQueryVar, searchTextBoxVar } from '../lib/variables';
 
-const BASE_SELECTOR =
-  '{instance=~"$instance", log_source=~"$log_source", service_name=~"$service_name", level=~"$level", job!~"traefik-access|blocky-queries"}';
-const FILTERED = `${BASE_SELECTOR} |~ "(?i)$search"`;
-const FILTERED_ERR = `${BASE_SELECTOR} | level=~"emerg|alert|crit|error|err" |~ "(?i)$search"`;
-const FILTERED_WARN = `${BASE_SELECTOR} | level=~"warn|warning" |~ "(?i)$search"`;
+const streamSelector = (extra?: string): string =>
+  `{instance=~"$instance", log_source=~"$log_source", service_name=~"$service_name", level=~"$level", job!~"traefik-access|blocky-queries"${extra ? `, ${extra}` : ''}}`;
+const FILTERED = `${streamSelector()} |~ "(?i)$search"`;
+const FILTERED_ERR = `${streamSelector('level=~"emerg|alert|crit|error|err"')} |~ "(?i)$search"`;
+const FILTERED_WARN = `${streamSelector('level=~"warn|warning"')} |~ "(?i)$search"`;
 
 const ALL_VARS = ['instance', 'log_source', 'service_name', 'level', 'search'] as const;
 
@@ -57,31 +56,22 @@ export function buildLogsSystemDashboard(): dashboard.Dashboard {
     kpis: [
       kpiStatPanel({
         title: 'Total Log Lines',
-        description: 'Total matching log entries over the selected time range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of matching log entries over the selected time range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED}[$__range])) or vector(0)`),
         min: 0,
         color: PALETTE.ok,
       }),
       kpiStatPanel({
         title: 'Errors & Criticals',
-        description: 'Total entries at level emerg, alert, crit, or error over the selected range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED_ERR}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of entries at level emerg, alert, crit, or error over the selected range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED_ERR}[$__range])) or vector(0)`),
         min: 0,
         thresholds: severityThresholds(1, 25),
       }),
       kpiStatPanel({
         title: 'Warnings',
-        description: 'Total entries at level warn/warning over the selected range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED_WARN}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of entries at level warn/warning over the selected range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED_WARN}[$__range])) or vector(0)`),
         min: 0,
         color: PALETTE.warn,
       }),

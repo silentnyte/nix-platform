@@ -177,7 +177,7 @@ export function buildMetricsBlockyDashboard(): dashboard.Dashboard {
         w: 4,
         panel: kpiStatPanel({
           title: 'Blocked Share',
-          description: 'Percentage of responses blocked by denylists over the selected range.',
+          description: 'Percentage of responses blocked by denylists over the selected range (all clients).',
           datasource: PROMETHEUS_DS,
           target: promInstantQuery(
             '(sum(increase(blocky_response_total{instance=~"$instance", response_type="BLOCKED"}[$__range])) or vector(0)) * 100 / (sum(increase(blocky_response_total{instance=~"$instance"}[$__range])) > 0)',
@@ -191,7 +191,7 @@ export function buildMetricsBlockyDashboard(): dashboard.Dashboard {
         w: 4,
         panel: kpiStatPanel({
           title: 'Cache Hit Ratio',
-          description: 'Percentage of cache lookups served directly from Blocky cache over the selected range.',
+          description: 'Percentage of cache lookups served directly from Blocky cache over the selected range (all clients).',
           datasource: PROMETHEUS_DS,
           target: promInstantQuery(
             '(sum(increase(blocky_cache_hits_total{instance=~"$instance"}[$__range])) or vector(0)) * 100 / ((sum(increase(blocky_cache_hits_total{instance=~"$instance"}[$__range])) + sum(increase(blocky_cache_misses_total{instance=~"$instance"}[$__range]))) > 0)',
@@ -205,7 +205,7 @@ export function buildMetricsBlockyDashboard(): dashboard.Dashboard {
         w: 4,
         panel: kpiStatPanel({
           title: 'Upstream P95 Latency',
-          description: '95th-percentile duration of upstream-resolved (RESOLVED) DNS queries over the last 5m.',
+          description: '95th-percentile duration of upstream-resolved (RESOLVED) DNS queries over the last 5m (all clients).',
           datasource: PROMETHEUS_DS,
           target: promInstantQuery(
             'histogram_quantile(0.95, sum by (le) (rate(blocky_request_duration_seconds_bucket{instance=~"$instance", response_type="RESOLVED"}[5m]))) > 0',
@@ -220,7 +220,7 @@ export function buildMetricsBlockyDashboard(): dashboard.Dashboard {
         w: 4,
         panel: kpiStatPanel({
           title: 'DNS Errors (Range)',
-          description: 'Total Blocky resolver errors over the selected time range.',
+          description: 'Total Blocky resolver errors over the selected time range (all clients).',
           datasource: PROMETHEUS_DS,
           target: promInstantQuery(
             'sum(increase(blocky_error_total{instance=~"$instance"}[$__range])) or vector(0)',
@@ -339,7 +339,7 @@ export function buildMetricsBlockyDashboard(): dashboard.Dashboard {
                   header: 'Group',
                   dataLinks: [
                     drilldownLink({
-                      title: 'View blocked queries for group',
+                      title: 'Inspect blocked queries for group',
                       targetUid: 'logs-blocky',
                       setVars: {
                         block_group: { source: 'field', key: 'Group' },

@@ -18,14 +18,25 @@ if (DASHBOARDS.length === 0) {
   process.exit(0);
 }
 
-// Enforce 1:1 parity and uniqueness between DASHBOARD_REGISTRY and compiled DASHBOARDS
+// Enforce 1:1 parity, unique UIDs, and unique outputPaths between DASHBOARD_REGISTRY and compiled DASHBOARDS
 const registryUids = new Set<string>();
+const registryOutputPaths = new Map<string, string>();
 for (const entry of DASHBOARD_REGISTRY) {
   if (registryUids.has(entry.uid)) {
     console.error(`ERROR: Duplicate uid "${entry.uid}" in DASHBOARD_REGISTRY.`);
     hasErrors = true;
   }
   registryUids.add(entry.uid);
+
+  const existingUid = registryOutputPaths.get(entry.outputPath);
+  if (existingUid) {
+    console.error(
+      `ERROR: Duplicate outputPath "${entry.outputPath}" shared by "${existingUid}" and "${entry.uid}".`,
+    );
+    hasErrors = true;
+  } else {
+    registryOutputPaths.set(entry.outputPath, entry.uid);
+  }
 }
 
 const dashboardUids = new Set<string>();

@@ -1,4 +1,3 @@
-import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard } from '../lib/contract';
 import { clickToFilterLink } from '../lib/links';
@@ -12,14 +11,14 @@ import {
 } from '../lib/panels';
 import { customSelectVar, filterTextBoxVar, lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from '../lib/variables';
 
-const BASE_SELECTOR =
-  '{job="traefik-access", instance=~"$instance", traffic_scope=~"$traffic_scope", entrypoint=~"$entrypoint", status_class=~"$status_class"}';
+const streamSelector = (extra?: string): string =>
+  `{job="traefik-access", instance=~"$instance", traffic_scope=~"$traffic_scope", entrypoint=~"$entrypoint", status_class=~"$status_class"${extra ? `, ${extra}` : ''}}`;
 const META_FILTER =
   '| service =~ "$service" | router =~ "$router" | router !~ "$router_exclude" | client_ip =~ "$client_ip" |~ "(?i)$search"';
-const FILTERED = `${BASE_SELECTOR} ${META_FILTER}`;
-const FILTERED_4XX_5XX = `${BASE_SELECTOR} | status_class=~"4xx|5xx" ${META_FILTER}`;
-const FILTERED_5XX = `${BASE_SELECTOR} | status_class="5xx" ${META_FILTER}`;
-const FILTERED_EXT = `${BASE_SELECTOR} | traffic_scope="external" ${META_FILTER}`;
+const FILTERED = `${streamSelector()} ${META_FILTER}`;
+const FILTERED_4XX_5XX = `${streamSelector('status_class=~"4xx|5xx"')} ${META_FILTER}`;
+const FILTERED_5XX = `${streamSelector('status_class="5xx"')} ${META_FILTER}`;
+const FILTERED_EXT = `${streamSelector('traffic_scope="external"')} ${META_FILTER}`;
 
 const ALL_VARS = [
   'instance',
@@ -91,21 +90,15 @@ export function buildLogsTraefikDashboard(): dashboard.Dashboard {
     kpis: [
       kpiStatPanel({
         title: 'Total Requests',
-        description: 'Total matching HTTP requests over the selected time range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of matching HTTP requests over the selected time range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED}[$__range])) or vector(0)`),
         min: 0,
         color: PALETTE.ok,
       }),
       kpiStatPanel({
         title: '5xx Server Errors',
-        description: 'Total requests returning HTTP 500–599 over the selected time range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED_5XX}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of requests returning HTTP 500–599 over the selected time range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED_5XX}[$__range])) or vector(0)`),
         min: 0,
         thresholds: severityThresholds(1, 15),
       }),

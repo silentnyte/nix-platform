@@ -57,6 +57,50 @@ function checkPairwiseOverlaps(placed: readonly PositionedPanel[], scope: string
   }
 }
 
+const POSITIVE_STREAM_MATCHER = /(?:^|[{,\s])[a-zA-Z_][a-zA-Z0-9_]*=(?:"[^"]+"|~"(?:[^"]|\\")+")/;
+
+function checkCanvasEndpoints(
+  node: unknown,
+  declaredVars: ReadonlySet<string>,
+  contextLabel: string,
+  errors: string[],
+): void {
+  if (!node || typeof node !== 'object') return;
+  const obj = node as Record<string, unknown>;
+  const config = obj.config as Record<string, unknown> | undefined;
+  const api = config?.api as Record<string, unknown> | undefined;
+  if (typeof api?.endpoint === 'string') {
+    const elName = typeof obj.name === 'string' ? obj.name : '<unnamed>';
+    collectUndefinedVars(
+      api.endpoint,
+      declaredVars,
+      `${contextLabel} canvas button "${elName}" api.endpoint`,
+      errors,
+    );
+  }
+  if (Array.isArray(obj.elements)) {
+    for (const child of obj.elements) {
+      checkCanvasEndpoints(child, declaredVars, contextLabel, errors);
+    }
+  }
+}
+
+function checkLokiPanelSelectors(
+  expr: string,
+  contextLabel: string,
+  errors: string[],
+): void {
+  for (const match of expr.matchAll(/\{([^{}]*)\}/g)) {
+    const inner = match[1] ?? '';
+    if (!inner.includes('=') && !inner.includes('!~')) continue;
+    if (!POSITIVE_STREAM_MATCHER.test(inner)) {
+      errors.push(
+        `${contextLabel} Loki stream selector {${inner}} has no positive matcher (= or =~); Loki will reject it with HTTP 400.`,
+      );
+    }
+  }
+}
+
 function collectUndefinedVars(
   text: string,
   declaredVars: ReadonlySet<string>,
@@ -215,8 +259,17 @@ export function validateDashboard(dash: dashboard.Dashboard): ValidationResult {
             );
           }
           collectUndefinedVars(expr, declaredVars, `Panel ${label} target "${refId ?? '?'}"`, errors);
+          const effectiveDsUid = tgtDsUid ?? panelDsUid;
+          if (effectiveDsUid === '${ds_loki}') {
+            checkLokiPanelSelectors(expr, `Panel ${label} target "${refId ?? '?'}"`, errors);
+          }
         }
       }
+    }
+
+    if (panel.type === 'canvas') {
+      const root = (panel.options as { root?: unknown } | undefined)?.root;
+      checkCanvasEndpoints(root, declaredVars, `Panel ${label}`, errors);
     }
 
     if (panel.type === 'table') {
@@ -283,8 +336,7 @@ export function validateDashboard(dash: dashboard.Dashboard): ValidationResult {
       }
       if (q && typeof q.stream === 'string' && q.stream.trim() !== '') {
         // Loki rejects stream selectors containing only negative matchers (!= / !~)
-        const hasPositiveMatcher = /(?:^|[{,\s])[a-zA-Z_][a-zA-Z0-9_]*=(?:"[^"]+"|~"(?:[^"]|\\")+")/.test(q.stream);
-        if (!hasPositiveMatcher) {
+        if (!POSITIVE_STREAM_MATCHER.test(q.stream)) {
           errors.push(
             `Loki variable "$${v.name}" stream selector ${q.stream} has no positive matcher (= or =~); Loki will reject it with HTTP 400.`,
           );

@@ -31,7 +31,7 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
     uid: 'metrics-pipeline',
     title: 'Metrics — Observability Pipeline',
     description:
-      'Self-health dashboard for Alloy collectors, Loki ingestion/discards/ruler, and Prometheus TSDB storage (TSDB row populates once Prometheus metricsPort is deployed).',
+      'Self-health dashboard for Alloy collectors, Loki ingestion/discards/ruler, and Prometheus TSDB storage.',
     domain: 'pipeline',
     usesLoki: false,
     variables: [
@@ -294,10 +294,10 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
               unit: 'short',
               axisLabel: 'samples / bucket',
               decimals: 0,
-              noValue: '0 (No discarded samples)',
+              noValue: 'No events in results',
               targets: [
                 promRangeQuery(
-                  `sum by (instance, reason) (${rareEventDelta('loki_discarded_samples_total')})`,
+                  `sum by (instance, reason) (${rareEventDelta('loki_discarded_samples_total')}) > 0`,
                   '{{instance}} {{reason}}',
                 ),
               ],
@@ -348,15 +348,15 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
               unit: 'short',
               axisLabel: 'failures / bucket',
               decimals: 0,
-              noValue: '0 (No failures)',
+              noValue: 'No events in results',
               targets: [
                 promRangeQuery(
-                  `sum(${rareEventDelta('loki_ruler_evaluations_failed_total')})`,
+                  `sum(${rareEventDelta('loki_ruler_evaluations_failed_total')}) > 0`,
                   'Loki Ruler Failures',
                   'A',
                 ),
                 promRangeQuery(
-                  `sum(${bucketDelta('prometheus_rule_evaluation_failures_total')})`,
+                  `sum(${bucketDelta('prometheus_rule_evaluation_failures_total')}) > 0`,
                   'Prometheus Rule Failures',
                   'B',
                 ),
@@ -475,7 +475,7 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
                       setVars: { instance: { source: 'field', key: 'Host' } },
                     }),
                     drilldownLink({
-                      title: 'View host logs',
+                      title: 'Inspect host logs',
                       targetUid: 'logs-system',
                       setVars: {
                         instance: { source: 'field', key: 'Host' },
@@ -489,14 +489,14 @@ export function buildMetricsPipelineDashboard(): dashboard.Dashboard {
                   header: 'Job',
                   dataLinks: [
                     clickToFilterLink({
-                      title: 'Filter pipeline by host',
+                      title: 'Filter by host',
                       variable: 'instance',
                       source: 'field',
                       key: 'Host',
                       preserveVars: [],
                     }),
                     drilldownLink({
-                      title: 'View service logs',
+                      title: 'Inspect service logs',
                       targetUid: 'logs-system',
                       setVars: {
                         instance: { source: 'field', key: 'Host' },

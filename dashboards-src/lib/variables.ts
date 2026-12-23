@@ -169,5 +169,12 @@ export function constantVar(name: string, value: string, label?: string): Variab
   if (label) {
     b.label(label);
   }
-  return b;
+  // ConstantVariableBuilder omits `current`; set it explicitly so read-only provisioned dashboards initialize cleanly
+  return {
+    build() {
+      const built = b.build();
+      built.current = { selected: true, text: value, value };
+      return built;
+    },
+  };
 }

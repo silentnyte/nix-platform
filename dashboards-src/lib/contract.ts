@@ -1,5 +1,4 @@
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
-import { createSiblingLinks } from './links';
 import { AnyPanelBuilder, modernLogsPanel } from './panels';
 import { VariableBuilder, lokiDatasourceVar, prometheusDatasourceVar } from './variables';
 
@@ -77,7 +76,6 @@ export function buildLogDashboard(spec: LogDashboardSpec): dashboard.Dashboard {
     .time({ from: 'now-1h', to: 'now' })
     .refresh('')
     .tooltip(dashboard.DashboardCursorSync.Crosshair)
-    .links(createSiblingLinks(spec.uid))
     .variables([...dsVars, ...spec.variables]);
 
   // Band 1: 4x KPI Stat Strip (y=0, w=6, h=4)
@@ -184,7 +182,6 @@ export function buildMetricsDashboard(spec: MetricsDashboardSpec): dashboard.Das
     .time({ from: 'now-3h', to: 'now' })
     .refresh('')
     .tooltip(dashboard.DashboardCursorSync.Crosshair)
-    .links(createSiblingLinks(spec.uid))
     .variables([...dsVars, ...spec.variables]);
 
   const makePlacer = (startY: number) => {

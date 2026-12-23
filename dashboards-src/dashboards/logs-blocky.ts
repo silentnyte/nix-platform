@@ -1,4 +1,3 @@
-import * as common from '@grafana/grafana-foundation-sdk/common';
 import * as dashboard from '@grafana/grafana-foundation-sdk/dashboard';
 import { buildLogDashboard } from '../lib/contract';
 import { clickToFilterLink } from '../lib/links';
@@ -12,14 +11,14 @@ import {
 } from '../lib/panels';
 import { lokiQueryVar, prometheusQueryVar, searchTextBoxVar } from '../lib/variables';
 
-const BASE_SELECTOR =
-  '{job="blocky-queries", instance=~"$instance", response_type=~"$response_type", response_code=~"$response_code"}';
+const streamSelector = (extra?: string): string =>
+  `{job="blocky-queries", instance=~"$instance", response_type=~"$response_type", response_code=~"$response_code"${extra ? `, ${extra}` : ''}}`;
 const META_FILTER = '| client =~ "$client" | query_type =~ "$query_type" | block_group =~ "$block_group" | question =~ "(?i).*(?:$search).*"';
-const FILTERED = `${BASE_SELECTOR} ${META_FILTER}`;
-const FILTERED_RESOLVED = `${BASE_SELECTOR} | response_type="RESOLVED" ${META_FILTER}`;
-const FILTERED_BLOCKED = `${BASE_SELECTOR} | response_type="BLOCKED" ${META_FILTER}`;
-const FILTERED_CACHED = `${BASE_SELECTOR} | response_type="CACHED" ${META_FILTER}`;
-const FILTERED_ERR_DOMAINS = `${BASE_SELECTOR} | response_type!="BLOCKED" | response_code=~"SERVFAIL|REFUSED|NXDOMAIN" ${META_FILTER}`;
+const FILTERED = `${streamSelector()} ${META_FILTER}`;
+const FILTERED_RESOLVED = `${streamSelector('response_type="RESOLVED"')} ${META_FILTER}`;
+const FILTERED_BLOCKED = `${streamSelector('response_type="BLOCKED"')} ${META_FILTER}`;
+const FILTERED_CACHED = `${streamSelector('response_type="CACHED"')} ${META_FILTER}`;
+const FILTERED_ERR_DOMAINS = `${streamSelector('response_type!="BLOCKED", response_code=~"SERVFAIL|REFUSED|NXDOMAIN"')} ${META_FILTER}`;
 
 const ALL_VARS = [
   'instance',
@@ -78,11 +77,8 @@ export function buildLogsBlockyDashboard(): dashboard.Dashboard {
     kpis: [
       kpiStatPanel({
         title: 'Total DNS Queries',
-        description: 'Total matching DNS queries over the selected time range (single-scan bucketed sum with sparkline).',
-        target: lokiRangeQuery(`sum(count_over_time(${FILTERED}[$__auto])) or vector(0)`),
-        calc: 'sum',
-        graphMode: common.BigValueGraphMode.Area,
-        maxDataPoints: 24,
+        description: 'Exact count of matching DNS queries over the selected time range.',
+        target: lokiInstantQuery(`sum(count_over_time(${FILTERED}[$__range])) or vector(0)`),
         min: 0,
         color: PALETTE.ok,
       }),

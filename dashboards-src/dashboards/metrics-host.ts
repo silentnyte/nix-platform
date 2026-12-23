@@ -137,7 +137,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
           thresholds: severityThresholds(1, 2),
           dataLinks: [
             drilldownLink({
-              title: 'Open host logs',
+              title: 'Inspect host logs',
               targetUid: 'logs-system',
               setVars: { log_source: { source: 'static', value: 'host' } },
               preserveVars: ['instance'],
@@ -213,14 +213,14 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
                   width: 130,
                   dataLinks: [
                     clickToFilterLink({
-                      title: 'Inspect host metrics',
+                      title: 'Filter by host',
                       variable: 'instance',
                       source: 'field',
                       key: 'Host',
                       preserveVars: [],
                     }),
                     drilldownLink({
-                      title: 'View host logs',
+                      title: 'Inspect host logs',
                       targetUid: 'logs-system',
                       setVars: {
                         instance: { source: 'field', key: 'Host' },
@@ -514,7 +514,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               unit: 'short',
               axisLabel: 'errors / bucket',
               decimals: 0,
-              noValue: '0 (Clean)',
+              noValue: 'No events in results',
               overrides: [
                 fixedColorByRegexp('/^RX errs /', PALETTE.error),
                 fixedColorByRegexp('/^RX drop /', PALETTE.warn),
@@ -523,22 +523,22 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               ],
               targets: [
                 promRangeQuery(
-                  bucketDelta('node_network_receive_errs_total', 'instance="$instance", device!="lo"'),
+                  `(${bucketDelta('node_network_receive_errs_total', 'instance="$instance", device!="lo"')}) > 0`,
                   'RX errs {{device}}',
                   'A',
                 ),
                 promRangeQuery(
-                  bucketDelta('node_network_receive_drop_total', 'instance="$instance", device!="lo"'),
+                  `(${bucketDelta('node_network_receive_drop_total', 'instance="$instance", device!="lo"')}) > 0`,
                   'RX drop {{device}}',
                   'B',
                 ),
                 promRangeQuery(
-                  bucketDelta('node_network_transmit_errs_total', 'instance="$instance", device!="lo"'),
+                  `(${bucketDelta('node_network_transmit_errs_total', 'instance="$instance", device!="lo"')}) > 0`,
                   'TX errs {{device}}',
                   'C',
                 ),
                 promRangeQuery(
-                  bucketDelta('node_network_transmit_drop_total', 'instance="$instance", device!="lo"'),
+                  `(${bucketDelta('node_network_transmit_drop_total', 'instance="$instance", device!="lo"')}) > 0`,
                   'TX drop {{device}}',
                   'D',
                 ),
@@ -745,7 +745,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
                   header: 'Unit',
                   dataLinks: [
                     drilldownLink({
-                      title: 'View unit logs',
+                      title: 'Inspect unit logs',
                       targetUid: 'logs-system',
                       setVars: {
                         log_source: { source: 'static', value: 'host' },
@@ -870,7 +870,7 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               unit: 'short',
               axisLabel: 'events / bucket',
               decimals: 0,
-              noValue: '0 (Clean)',
+              noValue: 'No events in results',
               legendPlacement: common.LegendPlacement.Bottom,
               overrides: [
                 fixedColorByName('ListenDrops', PALETTE.error),
@@ -879,17 +879,17 @@ export function buildMetricsHostDashboard(): dashboard.Dashboard {
               ],
               targets: [
                 promRangeQuery(
-                  bucketDelta('node_netstat_TcpExt_ListenDrops', 'instance="$instance"'),
+                  `(${bucketDelta('node_netstat_TcpExt_ListenDrops', 'instance="$instance"')}) > 0`,
                   'ListenDrops',
                   'A',
                 ),
                 promRangeQuery(
-                  bucketDelta('node_netstat_TcpExt_ListenOverflows', 'instance="$instance"'),
+                  `(${bucketDelta('node_netstat_TcpExt_ListenOverflows', 'instance="$instance"')}) > 0`,
                   'ListenOverflows',
                   'B',
                 ),
                 promRangeQuery(
-                  bucketDelta('node_netstat_Tcp_InErrs', 'instance="$instance"'),
+                  `(${bucketDelta('node_netstat_Tcp_InErrs', 'instance="$instance"')}) > 0`,
                   'TcpInErrs',
                   'C',
                 ),
