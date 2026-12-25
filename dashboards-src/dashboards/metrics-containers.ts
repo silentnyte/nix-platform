@@ -17,11 +17,12 @@ import { prometheusQueryVar } from '../lib/variables';
 // Native `name` label selector (requires podman-exporter `--collector.enhance-metrics`)
 const SEL = 'instance=~"$instance", name=~"$container"';
 // Separate per-metric top-12 selectors pinned with @ end() so memory-heavy idle containers remain visible.
-// Sum RX+TX / Read+Write separately (matching multiple __name__ values inside a single rate() causes duplicate labelsets).
+// Sum RX+TX separately (matching multiple __name__ values inside a single rate() causes duplicate labelsets).
 const CPU_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_cpu_seconds_total{${SEL}}[$__range] @ end())))`;
 const MEM_TOP12 = `topk(12, max by (instance, name) (max_over_time(podman_container_mem_usage_bytes{${SEL}}[$__range] @ end())))`;
 const NET_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_net_input_total{${SEL}}[$__range] @ end())) + sum by (instance, name) (rate(podman_container_net_output_total{${SEL}}[$__range] @ end())))`;
-const BLK_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__range] @ end())) + sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__range] @ end())))`;
+const BLK_READ_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__range] @ end())))`;
+const BLK_WRITE_TOP12 = `topk(12, sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__range] @ end())))`;
 
 const STATE_MAPPINGS: dashboard.ValueMapping[] = [
   {
@@ -216,8 +217,8 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
         title: 'Network & Block I/O',
         panels: [
           {
-            w: 12,
-            h: 10,
+            w: 24,
+            h: 9,
             panel: lineTimeSeriesPanel({
               title: 'Containers — Network (RX ↑ / TX ↓, Top 12)',
               description: 'Receive (positive) and transmit (mirrored negative) throughput for the top 12 containers by combined RX+TX rate over the selected range (pinned via @ end()).',
@@ -244,23 +245,36 @@ export function buildMetricsContainersDashboard(): dashboard.Dashboard {
             w: 12,
             h: 10,
             panel: lineTimeSeriesPanel({
-              title: 'Containers — Block I/O (Read ↑ / Write ↓, Top 12)',
-              description: 'Block device read (positive) and write (mirrored negative) rates for the top 12 containers by combined Read+Write rate over the selected range (pinned via @ end()).',
+              title: 'Containers — Block Read (Top 12)',
+              description: 'Block device read rate for the top 12 containers over the selected range (pinned via @ end()).',
               datasource: PROMETHEUS_DS,
               unit: 'Bps',
-              min: null,
+              legendCalcs: ['mean', 'max'],
               legendSortBy: 'Max',
-              overrides: [negateYByRegexp('/^Write /')],
               targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_TOP12}`,
-                  'Read {{instance}}/{{name}}',
+                  `sum by (instance, name) (rate(podman_container_block_input_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_READ_TOP12}`,
+                  '{{instance}}/{{name}}',
                   'A',
                 ),
+              ],
+            }),
+          },
+          {
+            w: 12,
+            h: 10,
+            panel: lineTimeSeriesPanel({
+              title: 'Containers — Block Write (Top 12)',
+              description: 'Block device write rate for the top 12 containers over the selected range (pinned via @ end()).',
+              datasource: PROMETHEUS_DS,
+              unit: 'Bps',
+              legendCalcs: ['mean', 'max'],
+              legendSortBy: 'Max',
+              targets: [
                 promRangeQuery(
-                  `sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_TOP12}`,
-                  'Write {{instance}}/{{name}}',
-                  'B',
+                  `sum by (instance, name) (rate(podman_container_block_output_total{${SEL}}[$__rate_interval])) and on (instance, name) ${BLK_WRITE_TOP12}`,
+                  '{{instance}}/{{name}}',
+                  'A',
                 ),
               ],
             }),
