@@ -1,22 +1,22 @@
 # Grafana → OpenObserve Manual Conversion Specification
 
-Reference specification for `nix-system-config/scripts/grafana-to-o2` and manual panel/table fixups.
+Reference specification for `nix-systems/scripts/grafana-to-o2` and manual panel/table fixups.
 
 ## Key Structural Differences
 
-| Concern | Grafana | OpenObserve |
-|---|---|---|
-| **Top-level panels** | `panels[]` flat array | `tabs[].panels[]` nested under tabs |
-| **Row grouping** | `"type": "row"` panel creates a section | Each Grafana row becomes a separate **tab** |
-| **Grid width** | 24 columns | 192 columns (8× scale) |
-| **Grid height unit** | Variable (1 unit ≈ ~30px) | Use **16** as standard height (**8** for Metric/Gauge) |
-| **X/Y coordinates** | `gridPos.x`, `gridPos.y` | `layout.x`, `layout.y` (reset `y` to `0` per tab) |
-| **Datasource** | `targets[].datasource.uid = "${DS_PROMETHEUS}"` | `queryType: "promql"` at panel level; no datasource field |
-| **Queries** | `targets[]` array with `expr` | `queries[]` array with `query` string |
-| **PromQL legend** | `legendFormat: "{{label}}"` | `config.promql_legend: "{label}"` |
-| **Dashboard variables** | `templating.list[]` | `variables.list[]` |
-| **Dashboard ID** | `uid` | `dashboardId` |
-| **Version** | `schemaVersion` | Fixed `"version": 8` |
+| Concern                 | Grafana                                         | OpenObserve                                               |
+| ----------------------- | ----------------------------------------------- | --------------------------------------------------------- |
+| **Top-level panels**    | `panels[]` flat array                           | `tabs[].panels[]` nested under tabs                       |
+| **Row grouping**        | `"type": "row"` panel creates a section         | Each Grafana row becomes a separate **tab**               |
+| **Grid width**          | 24 columns                                      | 192 columns (8× scale)                                    |
+| **Grid height unit**    | Variable (1 unit ≈ ~30px)                       | Use **16** as standard height (**8** for Metric/Gauge)    |
+| **X/Y coordinates**     | `gridPos.x`, `gridPos.y`                        | `layout.x`, `layout.y` (reset `y` to `0` per tab)         |
+| **Datasource**          | `targets[].datasource.uid = "${DS_PROMETHEUS}"` | `queryType: "promql"` at panel level; no datasource field |
+| **Queries**             | `targets[]` array with `expr`                   | `queries[]` array with `query` string                     |
+| **PromQL legend**       | `legendFormat: "{{label}}"`                     | `config.promql_legend: "{label}"`                         |
+| **Dashboard variables** | `templating.list[]`                             | `variables.list[]`                                        |
+| **Dashboard ID**        | `uid`                                           | `dashboardId`                                             |
+| **Version**             | `schemaVersion`                                 | Fixed `"version": 8`                                      |
 
 ---
 
@@ -33,15 +33,15 @@ Reference specification for `nix-system-config/scripts/grafana-to-o2` and manual
 
 ## Unit Mapping
 
-| Grafana | O2 | Grafana | O2 |
-|---|---|---|---|
-| `percent` | `percent` | `s` | `seconds` |
-| `percentunit` | `percent-1` | `ms` / `dtdurationms` | `milliseconds` |
-| `bytes` | `bytes` | `µs` | `microseconds` |
-| `bits` | `bits` | `ns` | `nanoseconds` |
-| `Bps` | `bytes/sec` | `ops` / `reqps` | `short` |
-| `bps` | `bits/sec` | `celsius` | `celsius` |
-| `kbytes` / `mbytes` / `gbytes` | `kilobytes` / `megabytes` / `gigabytes` | `short` / `none` / `dateTimeFromNow` | *(omit)* |
+| Grafana                        | O2                                      | Grafana                              | O2             |
+| ------------------------------ | --------------------------------------- | ------------------------------------ | -------------- |
+| `percent`                      | `percent`                               | `s`                                  | `seconds`      |
+| `percentunit`                  | `percent-1`                             | `ms` / `dtdurationms`                | `milliseconds` |
+| `bytes`                        | `bytes`                                 | `µs`                                 | `microseconds` |
+| `bits`                         | `bits`                                  | `ns`                                 | `nanoseconds`  |
+| `Bps`                          | `bytes/sec`                             | `ops` / `reqps`                      | `short`        |
+| `bps`                          | `bits/sec`                              | `celsius`                            | `celsius`      |
+| `kbytes` / `mbytes` / `gbytes` | `kilobytes` / `megabytes` / `gigabytes` | `short` / `none` / `dateTimeFromNow` | _(omit)_       |
 
 ## Config Mappings
 
@@ -53,54 +53,87 @@ Reference specification for `nix-system-config/scripts/grafana-to-o2` and manual
 
 ```json
 {
-  "version": 8,
-  "dashboardId": "<grafana uid>",
-  "title": "<grafana title>",
-  "description": "<grafana description>",
-  "role": "",
-  "owner": "",
-  "created": "<ISO timestamp>",
-  "tabs": [
-    {
-      "tabId": "<slug>",
-      "name": "<row title>",
-      "panels": [
+    "version": 8,
+    "dashboardId": "<grafana uid>",
+    "title": "<grafana title>",
+    "description": "<grafana description>",
+    "role": "",
+    "owner": "",
+    "created": "<ISO timestamp>",
+    "tabs": [
         {
-          "id": "Panel_ID1234560",
-          "type": "line",
-          "title": "<title>",
-          "description": "",
-          "config": {
-            "show_legends": true,
-            "legends_position": "right",
-            "unit": "percent",
-            "line_thickness": 1.5,
-            "axis_border_show": true,
-            "show_symbol": true,
-            "line_interpolation": "linear",
-            "connect_nulls": false,
-            "color": { "mode": "palette-classic", "fixedColor": [], "seriesBy": "last" }
-          },
-          "queryType": "promql",
-          "queries": [
-            {
-              "query": "<promql>",
-              "vrlFunctionQuery": "",
-              "customQuery": true,
-              "fields": { "stream": "", "stream_type": "metrics", "x": [], "y": [], "z": [], "breakdown": [], "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] } },
-              "config": { "promql_legend": "{name}", "layer_type": "scatter", "weight_fixed": 1, "limit": 0, "min": 0, "max": 100, "time_shift": [] }
-            }
-          ],
-          "layout": { "x": 0, "y": 0, "w": 192, "h": 16, "i": 1, "moved": false },
-          "htmlContent": "",
-          "markdownContent": "",
-          "customChartContent": ""
+            "tabId": "<slug>",
+            "name": "<row title>",
+            "panels": [
+                {
+                    "id": "Panel_ID1234560",
+                    "type": "line",
+                    "title": "<title>",
+                    "description": "",
+                    "config": {
+                        "show_legends": true,
+                        "legends_position": "right",
+                        "unit": "percent",
+                        "line_thickness": 1.5,
+                        "axis_border_show": true,
+                        "show_symbol": true,
+                        "line_interpolation": "linear",
+                        "connect_nulls": false,
+                        "color": {
+                            "mode": "palette-classic",
+                            "fixedColor": [],
+                            "seriesBy": "last"
+                        }
+                    },
+                    "queryType": "promql",
+                    "queries": [
+                        {
+                            "query": "<promql>",
+                            "vrlFunctionQuery": "",
+                            "customQuery": true,
+                            "fields": {
+                                "stream": "",
+                                "stream_type": "metrics",
+                                "x": [],
+                                "y": [],
+                                "z": [],
+                                "breakdown": [],
+                                "filter": {
+                                    "filterType": "group",
+                                    "logicalOperator": "AND",
+                                    "conditions": []
+                                }
+                            },
+                            "config": {
+                                "promql_legend": "{name}",
+                                "layer_type": "scatter",
+                                "weight_fixed": 1,
+                                "limit": 0,
+                                "min": 0,
+                                "max": 100,
+                                "time_shift": []
+                            }
+                        }
+                    ],
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 192,
+                        "h": 16,
+                        "i": 1,
+                        "moved": false
+                    },
+                    "htmlContent": "",
+                    "markdownContent": "",
+                    "customChartContent": ""
+                }
+            ]
         }
-      ]
+    ],
+    "variables": { "list": [], "showDynamicFilters": true },
+    "defaultDatetimeDuration": {
+        "type": "relative",
+        "relativeTimePeriod": "1h"
     }
-  ],
-  "variables": { "list": [], "showDynamicFilters": true },
-  "defaultDatetimeDuration": { "type": "relative", "relativeTimePeriod": "1h" }
 }
 ```
-

@@ -5,7 +5,7 @@ description: Efficiently parses system and container log files to find, aggregat
 
 # log-parser
 
-Scans, deduplicates, and reports container and system logs stored in `/persist/storage/nix-platform/_logs` using `parse-logs` (`/persist/storage/nix-platform/nix-system-config/scripts/parse-logs`). Automatically recognizes systemd journal, JSON, logfmt, PostgreSQL, Python/Node tracebacks, s6-overlay, and kernel logs.
+Scans, deduplicates, and reports container and system logs stored in `/persist/storage/nix-platform/_logs` using `parse-logs` (`/persist/storage/nix-platform/nix-systems/scripts/parse-logs`). Automatically recognizes systemd journal, JSON, logfmt, PostgreSQL, Python/Node tracebacks, s6-overlay, and kernel logs.
 
 If `parse-logs` shows stale or missing logs, refresh from remote hosts first:
 
@@ -15,15 +15,15 @@ pull-logs <host> --since 15m
 
 ## Core Commands (Fish Shell)
 
-| Goal | Command |
-|---|---|
-| Quick error/warning overview | `parse-logs` |
-| Container errors only (skip host noise) | `parse-logs --source containers -l error --show-clean` |
-| Specific host or multi-service regex | `parse-logs -H m1s -s "traefik\|authelia" -l error` |
-| Time-windowed + full untruncated messages | `parse-logs --since 30m -f detailed` |
-| Pattern search / noise exclusion / context | `parse-logs -q "acme\|timeout" -x "ExperimentalWarning" -C 3` |
-| Trace `INFO` flows (logins, redirects, OIDC) | `parse-logs -s authelia -l all --no-dedup -q "admin\|forward-auth"` |
-| Pipe live `journalctl` stream | `journalctl -u podman-traefik.service -n 200 --no-pager \| parse-logs - -l error` |
+| Goal                                         | Command                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------- |
+| Quick error/warning overview                 | `parse-logs`                                                                      |
+| Container errors only (skip host noise)      | `parse-logs --source containers -l error --show-clean`                            |
+| Specific host or multi-service regex         | `parse-logs -H m1s -s "traefik\|authelia" -l error`                               |
+| Time-windowed + full untruncated messages    | `parse-logs --since 30m -f detailed`                                              |
+| Pattern search / noise exclusion / context   | `parse-logs -q "acme\|timeout" -x "ExperimentalWarning" -C 3`                     |
+| Trace `INFO` flows (logins, redirects, OIDC) | `parse-logs -s authelia -l all --no-dedup -q "admin\|forward-auth"`               |
+| Pipe live `journalctl` stream                | `journalctl -u podman-traefik.service -n 200 --no-pager \| parse-logs - -l error` |
 
 Top flags: `--source {services,containers,host,all}`, `-H <host>`, `-s <regex>`, `-l {warning,error,fatal,all}`, `--since <dur|ts>`, `-q <regex>`, `-x <regex>`, `-C <lines>`, `-f {summary,detailed,table,markdown,json}`, `--show-clean`, `--no-dedup`.
 

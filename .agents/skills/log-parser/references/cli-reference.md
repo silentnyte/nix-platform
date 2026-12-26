@@ -1,6 +1,6 @@
 # `parse-logs` CLI Reference (Fish Shell)
 
-Script path (on `$PATH` via `nix-system-config/scripts`): `/persist/storage/nix-platform/nix-system-config/scripts/parse-logs`.
+Script path (on `$PATH` via `nix-systems/scripts`): `/persist/storage/nix-platform/nix-systems/scripts/parse-logs`.
 
 ## Supported Log Formats
 

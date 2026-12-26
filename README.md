@@ -11,8 +11,8 @@ The platform is structured into **five isolated layers** to enforce separation o
 ```mermaid
 graph TD
     nix_platform["nix-platform (Umbrella Workspace)"]
-    nix_system_config["nix-system-config (Target Deployments)"]
-    nix_system_modules["nix-system-modules (NixOS Modules)"]
+    nix_system_config["nix-systems (Target Deployments)"]
+    nix_system_modules["nix-modules (NixOS Modules)"]
     hm_modules["hm-modules (Home Manager Modules)"]
     nix_quadlet_stacks["nix-quadlet-stacks (Container Stacks)"]
     nix_private["nix-private (Private Data Layer)"]
@@ -35,49 +35,54 @@ graph TD
 
 Each repository maintains its own scope and explicit documentation. Refer to individual READMEs for detailed configuration specs:
 
-| Repository | Namespace | Role & Scope | Primary Documentation |
-| :--- | :--- | :--- | :--- |
-| **[nix-system-config](nix-system-config/README.md)** | `—` (Hub) | Central deployment hub, machine profiles (`m1s`, `nixvm`, `vps`, `wsl`), Sops secret bindings, and network topology. | [Hub README](nix-system-config/README.md) |
-| **[nix-system-modules](nix-system-modules/README.md)** | `nsModules.*` | Reusable host-level NixOS modules (Podman host setup, Tailscale, persistence, Node Exporter, CrowdSec bouncer). | [System Modules README](nix-system-modules/README.md) |
-| **[hm-modules](hm-modules/README.md)** | `hmModules.*` | Reusable Home Manager user environment modules (shell configuration, Neovim via NVF, Git, user-level Podman). | [HM Modules README](hm-modules/README.md) |
-| **[nix-quadlet-stacks](nix-quadlet-stacks/README.md)** | `hmStacks.*` | Declarative rootless Podman Quadlet container stacks managed via Home Manager (over 30 services, Traefik ingress, OIDC). | [Quadlet Stacks README](nix-quadlet-stacks/README.md) |
-| **`dashboards-src/`** | `—` (DaC) | TypeScript (`@grafana/grafana-foundation-sdk`) Dashboards-as-Code generator compiling Grafana JSONs into `nix-quadlet-stacks` and `nix-system-modules`. Kept outside `path:` flake inputs so `node_modules/` never enters `/nix/store`. | `npm run build` / `npm run check` |
-| **`nix-private`** | `—` (Private) | Private registry for host topologies, user accounts, encrypted SOPS secrets, and the gitignored operator age key (`secrets/keys.txt`, excluded from Nix evaluation via `git+file://`). Excluded from public commits. | [Privacy Guidelines](AGENTS.md#2-privacy--sensitive-data-protection) |
+| Repository                                             | Namespace     | Role & Scope                                                                                                                                                                                                                     | Primary Documentation                                                |
+| :----------------------------------------------------- | :------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| **[nix-systems](nix-systems/README.md)**               | `—` (Hub)     | Central deployment hub, machine profiles (`m1s`, `nixvm`, `vps`, `wsl`), Sops secret bindings, and network topology.                                                                                                             | [Hub README](nix-systems/README.md)                                  |
+| **[nix-modules](nix-modules/README.md)**               | `nsModules.*` | Reusable host-level NixOS modules (Podman host setup, Tailscale, persistence, Node Exporter, CrowdSec bouncer).                                                                                                                  | [System Modules README](nix-modules/README.md)                       |
+| **[hm-modules](hm-modules/README.md)**                 | `hmModules.*` | Reusable Home Manager user environment modules (shell configuration, Neovim via NVF, Git, user-level Podman).                                                                                                                    | [HM Modules README](hm-modules/README.md)                            |
+| **[nix-quadlet-stacks](nix-quadlet-stacks/README.md)** | `hmStacks.*`  | Declarative rootless Podman Quadlet container stacks managed via Home Manager (over 30 services, Traefik ingress, OIDC).                                                                                                         | [Quadlet Stacks README](nix-quadlet-stacks/README.md)                |
+| **`dashboards-src/`**                                  | `—` (DaC)     | TypeScript (`@grafana/grafana-foundation-sdk`) Dashboards-as-Code generator compiling Grafana JSONs into `nix-quadlet-stacks` and `nix-modules`. Kept outside `path:` flake inputs so `node_modules/` never enters `/nix/store`. | `npm run build` / `npm run check`                                    |
+| **`nix-private`**                                      | `—` (Private) | Private registry for host topologies, user accounts, encrypted SOPS secrets, and the gitignored operator age key (`secrets/keys.txt`, excluded from Nix evaluation via `git+file://`). Excluded from public commits.             | [Privacy Guidelines](AGENTS.md#2-privacy--sensitive-data-protection) |
 
 ---
 
 ## System Nodes & Topologies
 
-| Host | Architecture | Primary Role | Core Services |
-| :--- | :--- | :--- | :--- |
-| **`m1s`** | `aarch64-linux` | Identity, DNS, and primary data storage | Blocky DNS, Authelia SSO, LLDAP, Forgejo, Ntfy, Home Assistant |
-| **`nixvm`** | `x86_64-linux` | Telemetry aggregation, media streaming & backups | Prometheus, Loki, OpenObserve, Grafana, Gatus, Homepage, Jellyfin |
-| **`vps`** | `x86_64-linux` | Public edge ingress & VPN coordination | Traefik reverse proxy, Headscale control plane, CrowdSec |
-| **`wsl`** | `x86_64-linux` | Development and deployment workstation | Nix build harness, development shells, administration tooling |
+| Host        | Architecture    | Primary Role                                     | Core Services                                                     |
+| :---------- | :-------------- | :----------------------------------------------- | :---------------------------------------------------------------- |
+| **`m1s`**   | `aarch64-linux` | Identity, DNS, and primary data storage          | Blocky DNS, Authelia SSO, LLDAP, Forgejo, Ntfy, Home Assistant    |
+| **`nixvm`** | `x86_64-linux`  | Telemetry aggregation, media streaming & backups | Prometheus, Loki, OpenObserve, Grafana, Gatus, Homepage, Jellyfin |
+| **`vps`**   | `x86_64-linux`  | Public edge ingress & VPN coordination           | Traefik reverse proxy, Headscale control plane, CrowdSec          |
+| **`wsl`**   | `x86_64-linux`  | Development and deployment workstation           | Nix build harness, development shells, administration tooling     |
 
-For host configuration specifics and networking flow diagrams, see [nix-system-config/README.md](nix-system-config/README.md).
+For host configuration specifics and networking flow diagrams, see [nix-systems/README.md](nix-systems/README.md).
 
 ---
 
 ## Workflow & Deployment
 
 ### 1. Leaf Repositories & Flake Locks
+
 Leaf repositories are peers and never import one another. After modifying a leaf repository:
+
 1. Commit the change within the leaf repository.
-2. Update the corresponding flake input in `nix-system-config`:
-   ```fish
-   nix flake update <leaf-repo-name> --flake /persist/storage/nix-platform/nix-system-config
-   ```
+2. Update the corresponding flake input in `nix-systems`:
+    ```fish
+    nix flake update <leaf-repo-name> --flake /persist/storage/nix-platform/nix-systems
+    ```
+
 For complete dependency management rules, see [AGENTS.md §7](AGENTS.md#7-flake-integrity).
 
 ### 2. Deployment
+
 System deployments are executed from the workstation or target hosts using `nh` or `nixos-rebuild`:
+
 ```fish
 # Deploy to local or target host
-nh os switch /persist/storage/nix-platform/nix-system-config --target <hostname>
+nh os switch /persist/storage/nix-platform/nix-systems --target <hostname>
 
 # Or using nixos-rebuild directly:
-nixos-rebuild switch --flake /persist/storage/nix-platform/nix-system-config#<hostname>
+nixos-rebuild switch --flake /persist/storage/nix-platform/nix-systems#<hostname>
 ```
 
 ---

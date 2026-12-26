@@ -24,41 +24,41 @@ nix-instantiate --parse <file.nix>
 
 # Fast eval-only flake check (leaf repo) or targeted hub option eval
 nix flake check --no-build /persist/storage/nix-platform/<leaf-repo>
-nix eval --json /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.<attrPath>
+nix eval --json /persist/storage/nix-platform/nix-systems#nixosConfigurations.<host>.config.<attrPath>
 ```
 
-*(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`. `nix-system-config/flake.nix` already declares `path:/persist/storage/nix-platform/nix-private`; only pass `--override-input nix-private <path>` when testing an uncommitted alternate `nix-private` directory or an older lock.)*
+_(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`. `nix-systems/flake.nix` already declares `path:/persist/storage/nix-platform/nix-private`; only pass `--override-input nix-private <path>` when testing an uncommitted alternate `nix-private` directory or an older lock.)_
 
 ### 2. Medium Changes (new module/stack, option wiring, or single-host config)
 
 1. Run Tier 1 formatting/lint checks on modified `.nix` files.
 2. Build leaf checks (`ci-eval`, `ci-oidc-eval`) on any modified leaf repo:
-   ```bash
-   nix flake check /persist/storage/nix-platform/<leaf-repo>
-   ```
-   Supported leaf repos: `hm-modules`, `nix-system-modules`, `nix-quadlet-stacks`.
-3. Dry-build the affected host in `nix-system-config` (enable new modules/stacks in the host config first so lazy evaluation actually evaluates `config`):
-   ```bash
-   nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-system-config#<host>
-   ```
-   Available hosts: `m1s`, `nixvm`, `vps`, `wsl`.
-   *(If testing uncommitted leaf edits before updating `nix-system-config/flake.lock`, also pass `--override-input <leaf-repo> path:/persist/storage/nix-platform/<leaf-repo>`.)*
+    ```bash
+    nix flake check /persist/storage/nix-platform/<leaf-repo>
+    ```
+    Supported leaf repos: `hm-modules`, `nix-modules`, `nix-quadlet-stacks`.
+3. Dry-build the affected host in `nix-systems` (enable new modules/stacks in the host config first so lazy evaluation actually evaluates `config`):
+    ```bash
+    nixos-rebuild dry-build --flake /persist/storage/nix-platform/nix-systems#<host>
+    ```
+    Available hosts: `m1s`, `nixvm`, `vps`, `wsl`.
+    _(If testing uncommitted leaf edits before updating `nix-systems/flake.lock`, also pass `--override-input <leaf-repo> path:/persist/storage/nix-platform/<leaf-repo>`.)_
 4. **Quadlet permission lint** (for new/edited `nix-quadlet-stacks` pods/containers):
-   ```bash
-   inspect-container --lint-quadlets <rendered-quadlet-dir>
-   ```
+    ```bash
+    inspect-container --lint-quadlets <rendered-quadlet-dir>
+    ```
 
 ### 3. Large Changes (`stack-defaults.nix`, `system-common.nix`, `home-common.nix`, option renames, multi-repo)
 
 1. Verify every host evaluates cleanly (evals `.drvPath` across all 4 hosts without forcing full remote builds):
-   ```bash
-   nix eval --raw /persist/storage/nix-platform/nix-system-config#nixosConfigurations.<host>.config.system.build.toplevel.drvPath
-   ```
-   Run for each of: `m1s`, `nixvm`, `vps`, `wsl`.
-2. After the user stages leaf changes and `sync-flakes` updates `nix-system-config/flake.lock`, run the full 4-repo sweep:
-   ```bash
-   /persist/storage/nix-platform/nix-system-config/scripts/nix-check-all
-   ```
+    ```bash
+    nix eval --raw /persist/storage/nix-platform/nix-systems#nixosConfigurations.<host>.config.system.build.toplevel.drvPath
+    ```
+    Run for each of: `m1s`, `nixvm`, `vps`, `wsl`.
+2. After the user stages leaf changes and `sync-flakes` updates `nix-systems/flake.lock`, run the full 4-repo sweep:
+    ```bash
+    /persist/storage/nix-platform/nix-systems/scripts/nix-check-all
+    ```
 
 ## Error Handling & Trigger
 
