@@ -117,7 +117,7 @@ rg -n 'type\s*=\s*"env"' /persist/storage/nix-platform/nix-quadlet-stacks/quadle
 rg -n 'readOnly|visible|internal' /persist/storage/nix-platform/nix-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 
 # 7. Privacy pre-flight check against generated review artifacts (strip blank/# comment lines; print filenames/counts only)
-rg -v '^\s*(#|$)' /persist/storage/nix-platform/nix-private/.privacy-patterns | rg -l -i -F -f - /persist/storage/nix-platform/_review-YYYY-MM-DD/
+rg -v '^\s*(#|$)' /persist/storage/nix-platform/nix-private/.privacy-denylist | rg -l -i -F -f - /persist/storage/nix-platform/_review-YYYY-MM-DD/
 
 # 8. File/option naming & stack-files hygiene
 rg -n 'volumes\s*=.*\$\{cfg\.(settings|.*File)|pkgs\.writeText' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
@@ -125,4 +125,4 @@ rg -n -A8 'stack-files\s*=' /persist/storage/nix-platform/nix-quadlet-stacks/qua
 rg -n 'ExecStartPre.*(install|cp)\s' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 ```
 
-_(Note: For **#7**, strip blank/`#` lines before piping to `rg -l -i -F -f -`, pair with RFC1918/CGNAT/private-key regex count checks, and inspect match counts/line numbers only without echoing literal pattern strings into output.)_
+_(Note: For **#7**, strip blank/`#` lines before piping to `rg -l -i -F -f -`, account for any exemptions in `nix-private/.privacy-allowlist`, pair with RFC1918/CGNAT/private-key regex count checks, and inspect match counts/line numbers only without echoing literal pattern strings into output.)_

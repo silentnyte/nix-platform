@@ -69,4 +69,4 @@ Load [audit-checklists.md](./references/audit-checklists.md) for detailed checks
 
 ## Privacy Pre-Flight Check
 
-Before finishing any review, run the privacy pre-flight pipeline (`rg -v '^\s*(#|$)' nix-private/.privacy-patterns | rg -l -i -F -f -`, command `# 7` in [audit-checklists.md](./references/audit-checklists.md), counts/filenames only — never echo matching literals) alongside RFC1918/CGNAT/key regex checks across all drafted outputs and `_review-YYYY-MM-DD/*.md`. Replace any private domain, username, internal IP range, or secret literal with RFC examples or `systemInfo.*` attribute references.
+Before finishing any review, run the privacy pre-flight pipeline (`rg -v '^\s*(#|$)' nix-private/.privacy-denylist | rg -l -i -F -f -`, command `# 7` in [audit-checklists.md](./references/audit-checklists.md), counts/filenames only — never echo matching literals, accounting for any exemptions in `nix-private/.privacy-allowlist`) alongside RFC1918/CGNAT/key regex checks across all drafted outputs and `_review-YYYY-MM-DD/*.md`. Replace any private domain, username, internal IP range, or secret literal with RFC examples or `systemInfo.*` attribute references.
