@@ -56,14 +56,14 @@ For pods, define `virtualisation.quadlet.pods.<name>`, set `containerConfig.pod 
 | :----------------------------------------- | :------------------------------------------------------------------------------------------ | :-------------------------------------- |
 | `config.tarow.<name>`                      | `config.hmModules.hm<Name>`                                                                 | `config.nsModules.ns<Name>`             |
 | `config.tarow.<otherModule>`               | `config.hmModules.hm<Other>`                                                                | `config.nsModules.ns<Other>`            |
-| `tarow.facts.username` / `person.name`     | `hmUser.name` (or explicit option)                                                          | `config.users.users` or explicit option |
-| `tarow.facts.person.email`                 | `hmUser.email` (or explicit option)                                                         | Explicit option                         |
-| `tarow.facts.uid` / `gid`                  | `hmUser.uid` (or explicit option)                                                           | Hub user config (`system-users.nix`)    |
+| `tarow.facts.username` / `person.name`     | `stackCommon.adminUser` / `hmModules.hmGit.userName` (or explicit option)                   | `config.users.users` or explicit option |
+| `tarow.facts.person.email`                 | `stackCommon.adminUser.email` (or explicit option)                                          | Explicit option                         |
+| `tarow.facts.uid` / `gid`                  | `stackCommon.uid` / `stackCommon.gid` (or explicit option)                                  | Hub user config (`system-users.nix`)    |
 | `tarow.facts.ip4Address`                   | Explicit option                                                                             | Explicit option                         |
 | `inputs` / `osConfig` / `submoduleSupport` | Drop unless actually needed                                                                 | Drop unless actually needed             |
 | LLDAP group bootstrap                      | Handled in `nix-quadlet-stacks` via `hmStacks.lldap.bootstrap.groups`, not HM/NixOS modules | Same                                    |
 
-_(Note: `hmUser` is passed to Home Manager modules via `_module.args` from `nix-private/system-users.nix`; accept `hmUser ? {},` in module args when needed.)_
+_(Note: leaf repos must stay standalone without `systemInfo`, `hmUser`, or `osConfig.nsModules.*`; bind host/user context via `mkDefault` in `nix-systems`.)_
 
 ---
 

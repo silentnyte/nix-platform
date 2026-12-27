@@ -33,8 +33,8 @@ Applies to all repositories except `nix-private` (`nix-quadlet-stacks`, `nix-mod
 - Never add `virtualisation.quadlet.*` to `nix-modules` (belongs in `nix-quadlet-stacks`).
 - Never add `services.*` or NixOS system options to `hm-modules` (belongs in `nix-modules` or hub).
 - Never reference sops secret paths in `hm-modules` or `nix-quadlet-stacks` (bind them in `nix-systems/systems/<host>/stacks-<user>.nix`).
+- Never reference `systemInfo`, `systemsConfig`, `hmUser`, or `osConfig.nsModules.*` inside leaf repos (`nix-modules`, `hm-modules`, `nix-quadlet-stacks`); declare typed options with standalone RFC defaults in the leaf repo and bind host/user context via `mkDefault` in `nix-systems` (`systems/system-common.nix`, `home/home-common.nix`, `home/home-vops.nix`).
 - Never import leaf repos from each other; only `nix-systems` imports all peers.
-- Use `systemInfo` (passed via `specialArgs` from `system-info.nix`) for host metadata (`domain`, `hostIP`, `adminUser.email`, etc.).
 
 ### Static Imports & Refactors
 

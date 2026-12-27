@@ -23,7 +23,7 @@ Review [ARCHITECTURE.md](../../../nix-quadlet-stacks/ARCHITECTURE.md) and [quadl
     - Rely on `stack-defaults.nix` (do **not** manually set `autoStart`, `Restart*`, `autoUpdate`, `networks`, `addHosts`, `/etc/localtime`, `/etc/timezone`, or `systemd.user.tmpfiles.rules` for volume dirs).
     - Set `meta.port` and `meta.healthPath` (auto-configures `traefik-ext`, `homepage-ext`, `gatus-ext`); add explicit `*-ext` overrides only when needed.
     - Use `stack-secrets` for secrets (`types.path` options without a `File` suffix) and `stack-files` (`"src:dest[:mode]"` or `{ source, dest, format, mode, name }`, default `0640`) for configs.
-    - Use `mkSettingsOption { format = <fmt>; ... }` for generated config files (`cfg.settings` works in `stack-files` and `mkDefault` attrsets). For companion `settings-config.nix`, export a pure attrset or `{ lib, cfg, appCfg ? null, stackCommon ? null, systemInfo ? null, ... }:`.
+    - Use `mkSettingsOption { format = <fmt>; ... }` for generated config files (`cfg.settings` works in `stack-files` and `mkDefault` attrsets). For companion `settings-config.nix`, export a pure attrset or `{ lib, cfg, appCfg ? null, stackCommon ? null, ... }:`. Never depend on `systemInfo`, `hmUser`, or `osConfig` directly — consume `stackCommon.*` instead.
     - Follow the **4-Tier Provisioning Architecture**:
         1. **Tier 1 (Preferred)**: Native RO mounts or `stack-files` (`mkSettingsOption` + `pkgs.formats.<fmt>`).
         2. **Tier 2**: Idempotent `serviceConfig.ExecStartPre` (`pkgs.writeShellApplication`) for seeding missing mutable files or patching local state.
