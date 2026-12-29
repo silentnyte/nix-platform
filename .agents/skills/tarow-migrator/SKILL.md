@@ -56,9 +56,9 @@ For pods, define `virtualisation.quadlet.pods.<name>`, set `containerConfig.pod 
 | :----------------------------------------- | :------------------------------------------------------------------------------------------ | :-------------------------------------- |
 | `config.tarow.<name>`                      | `config.hmModules.hm<Name>`                                                                 | `config.nsModules.ns<Name>`             |
 | `config.tarow.<otherModule>`               | `config.hmModules.hm<Other>`                                                                | `config.nsModules.ns<Other>`            |
-| `tarow.facts.username` / `person.name`     | `stackCommon.adminUser` / `hmModules.hmGit.userName` (or explicit option)                   | `config.users.users` or explicit option |
-| `tarow.facts.person.email`                 | `stackCommon.adminUser.email` (or explicit option)                                          | Explicit option                         |
-| `tarow.facts.uid` / `gid`                  | `stackCommon.uid` / `stackCommon.gid` (or explicit option)                                  | Hub user config (`system-users.nix`)    |
+| `tarow.facts.username` / `person.name`     | Explicit option (bound via `mkDefault` in `nix-systems/home/home-common.nix` from `hmUser`) | `config.users.users` or explicit option |
+| `tarow.facts.person.email`                 | Explicit option (bound via `mkDefault` in `nix-systems/home/home-common.nix` from `hmUser`) | Explicit option                         |
+| `tarow.facts.uid` / `gid`                  | Explicit option (or `config.home.*`)                                                        | Hub user config (`system-users.nix`)    |
 | `tarow.facts.ip4Address`                   | Explicit option                                                                             | Explicit option                         |
 | `inputs` / `osConfig` / `submoduleSupport` | Drop unless actually needed                                                                 | Drop unless actually needed             |
 | LLDAP group bootstrap                      | Handled in `nix-quadlet-stacks` via `hmStacks.lldap.bootstrap.groups`, not HM/NixOS modules | Same                                    |

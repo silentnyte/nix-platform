@@ -34,7 +34,7 @@ Assign each fact to **one** canonical home and link to it elsewhere:
 Compare claims in docs/rules/skills against `flake.nix`, leaf `default.nix`, `stack-*.nix`, and `modules/sops/default.nix`:
 
 - **Template Imports**: Does `default.nix` import `./template` / `./hmTemplate` / `./nsTemplate` in violation of [AGENTS.md §3](../../../../AGENTS.md#3-module-isolation)?
-- **Channel & Version Claims**: Does `nixpkgs` branch in `README.md` match `flake.nix` (`nixos-26.05` vs `25.11`)?
+- **Channel & Version Claims**: Does `nixpkgs` branch in `README.md` match `flake.nix` (`nixos-26.11`)?
 - **Option Contracts & Defaults**: Do docs disagree on `mkSettingsOption` vs legacy `settings` + `settingsFile`, `stack-files` default mode (`0640`), or live option names (`modules.sops.sopsFiles`)?
 - **Tooling References**: Do skills use deprecated/non-existent search tool names instead of `rg`/`fd`, or use Bash syntax instead of Fish per [AGENTS.md §8](../../../../AGENTS.md#8-user-environment--shell-conventions)?
 

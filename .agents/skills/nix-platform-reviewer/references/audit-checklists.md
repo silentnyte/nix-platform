@@ -6,7 +6,7 @@ Use these targeted checks during deep or full-repo reviews. Prefer fast static s
 
 - **Flake Lock & `follows` Drift**: Check whether leaf flakes or external inputs (`quadlet-nix`, `home-manager`, `sops-nix`) pull duplicate `nixpkgs` revisions across `*/flake.lock`.
 - **Cross-Host Evaluation Coupling**: Check if `outputs` (i.e. `self.nixosConfigurations`) is passed via `specialArgs` / `home-manager.extraSpecialArgs` and queried across hosts (e.g. `m1s` reading `nixvm` or vice versa). Measure cost: single syntax error breaking other hosts, eval latency/RAM spikes.
-- **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-systems` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves. Note: `nix-systems/secrets/` is the example secrets config posted to GitHub (not a dead duplicate to remove).
+- **5-Repo Boundary Audit**: Verify `nsModules.*` (system), `hmModules.*` (user), `hmStacks.*` (containers), `nix-systems` (wiring/secrets), and `nix-private` (private data) never cross boundaries or import peer leaves. Note: `nix-systems/private/` is the example private/secrets config posted to GitHub (not a dead duplicate to remove).
 - **Deployment & Rollback Safety**: Verify `nh os switch --target-host` trust paths, remote build/activation privileges, and whether an edge `vps` failure leaves SSH/Tailscale/networking recoverable.
 
 ## Pass 2: Threat-Model Security
@@ -16,11 +16,11 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixvm`, `w
 1. **Edge Blast Radius (`vps`)**:
     - Host key, age key & backup permissions (`/etc/ssh/ssh_host_ed25519_key`, `nix-private/secrets/keys.txt` mode `0600` vs `0644`, stale `.bak`/`.old` files, and `nix-private` `flake = false` metadata copied into world-readable `/nix/store`).
     - `.sops.yaml` creation rules and `nix-systems/modules/sops/default.nix`: does `vps` decrypt `apps-common.yaml`, `oidc-default.yaml`, DB/LDAP/backup keys it does not run?
-    - Lateral pivot: firewall rules, Headscale/Tailscale ACLs, Traefik `X-Forwarded-*` / `trustedProxies` / ForwardAuth header trust on internal upstreams, IoT VLAN firewall rules paired with `networks = ["host"]` on internal servers.
-    - Backup integrity: can a compromised host (`vps`, `m1s`, `nixvm`) delete/overwrite/prune its own Borg archives (append-only vs full repo write)?
+    - Lateral pivot: firewall rules, Headscale/Tailscale ACLs (including whether a compromised Headscale on `vps` can spoof `wsl.tsIP` to bypass `peerRules` + `private-chain` on internal UIs lacking auth — **always check whether an upstream app supports native OIDC** via docs/web search before recommending `authelia-ext.enable = true`; prefer native `./oidc.nix` over ForwardAuth when available), Traefik `X-Forwarded-*` / `trustedProxies` / ForwardAuth header trust on internal upstreams, IoT VLAN firewall rules paired with `networks = ["host"]` on internal servers.
+    - Backup integrity: can a compromised host (`vps`, `m1s`, `nixvm`) delete/overwrite/prune its own Borg archives (append-only vs full repo write)? Verify `dumps` dir ownership (`0700 root root`, not `vops`) and server-side `borg compact` on `nixvm`.
     - Monitoring exposure: Alloy/Loki/Prometheus/OpenObserve/Grafana auth (`private-chain` / `*-edge`), secret leakage in scraped configs/logs, edge reachability.
 2. **Host Hardening & Workstation (`wsl`)**:
-    - `security.sudo.wheelNeedsPassword`, `nix.settings.trusted-users`, SSH `PermitRootLogin` / `PasswordAuthentication` / authorized keys source (declarative vs dynamic), duplicate UIDs in `nix-private/system-users.nix`.
+    - `security.sudo.wheelNeedsPassword`, `nix.settings.trusted-users` (check whether `@wheel` undermines `wheelNeedsPassword = true` on `vps`), SSH `PermitRootLogin` / `PasswordAuthentication` / authorized keys source (declarative vs dynamic), duplicate UIDs in `nix-private/system-users.nix`.
     - Privileges of the deploy user and SSH keys/local sockets (`hmPodman.enableWslSocket`) on `wsl`.
 3. **Container & Sandboxing (`nix-quadlet-stacks`)**:
     - Flat container & backend bridge networking: `stack-defaults.nix` `traefik-proxy` attachment (and `mkForce ["host"]` workarounds), `socket-proxy` missing `networkConfig.internal = true`.
@@ -32,7 +32,7 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixvm`, `w
 
 - **Over-Engineered Abstractions**:
     - Unused or legacy helpers in `nix-systems/lib/default.nix` and `nix-quadlet-stacks/lib/default.nix` (exception: `getRemoteFrpConfig` and `scripts/edge-frp-sync` are intentionally kept alongside `frpc`/`frps`).
-    - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) outside `modules/sops/default.nix` breaking pure eval and causing store churn (SOPS YAML key enumeration in `modules/sops/default.nix` is intentionally kept as YAML — do not recommend changing SOPS YAML or its IFD loader).
+    - IFD patterns (`fromYAML`, `readYAML`, `pkgs.remarshal`) breaking pure eval and causing store churn (`modules/sops/default.nix` now uses pure-Nix `readSopsKeys`).
     - String wrappers (`enableModules`) or dynamic directory loaders (`readSubdirs`) breaking LSP jump-to-definition or pulling dead code into eval.
     - Complex runtime string parsers or forced defaults in `stack-defaults.nix` (e.g., duration parsing, forced `networks`).
 - **Low-Value Layers & Excessive Options**:
@@ -59,7 +59,8 @@ Order findings from externally reachable (`vps`) to internal (`m1s`, `nixvm`, `w
     - `dest` is a host-side path inside a directory mounted into `containerConfig.volumes` (e.g., `${configDir}/...`), not an unmounted container-only path.
     - Secret-bearing templates staged via `stack-files` use restrictive modes (`:0400` or `:0440`); pure secrets use `stack-secrets` instead.
 - **Dead Commented Code & Comment Hygiene**:
-    - Commented-out Nix attribute blocks, disabled imports (`# ./foo`), obsolete patterns (old `traefik-ext`/`settingsFile`), and stale debug overrides across production `.nix` files (exclude intentional starter examples in `template/`, `hmTemplate/`, `nsTemplate/`, documented `flake.nix` production input references, and Standalone Home Manager `mkHome`/`homeConfigurations` in `nix-systems/flake.nix`).
+    - Never remove `FIXME` comments or valid commented future-option blocks. Audit every `FIXME` to check whether the upstream bug/limitation is now fixable, and audit commented Nix blocks to separate valid future options (**keep**) from obsolete/never-implement patterns like old `traefik-ext`/`settingsFile`/`dynamicConfigExport` (**delete** with rationale). Exclude starter examples in `template/`, `hmTemplate/`, `nsTemplate/`, documented `flake.nix` production input references, and Standalone Home Manager `mkHome`/`homeConfigurations` in `nix-systems/flake.nix`.
+    - Audit `backup-ext` coverage across enabled stacks to verify whether any stateful PostgreSQL/SQLite DBs are missing backups or whether any ephemeral/declarative DBs are unnecessarily backed up.
     - Non-standard settings (`mkForce`, `Restart = "no"`, `:rw,U` exceptions, hardcoded workarounds) missing a concise 1-line `#` _why_ comment per [AGENTS.md §4](../../../../AGENTS.md#4-nix-style-guide).
 - **Option Surface (`readOnly` / `visible` / `internal`) Audit**:
   Evaluate declared options across `nix-modules`, `hm-modules`, and `nix-quadlet-stacks` against the criteria in [nix-options-guide](../../nix-options-guide/SKILL.md):
@@ -89,10 +90,10 @@ Run in the workspace root (or target sub-repo) without modifying files. Start a 
 /persist/storage/nix-platform/nix-systems/scripts/audit-scan
 # Targeted subsets: --only inventory | links | options | comments
 
-# 1. Flake input metadata & nix-private store leakage
+# 1. Flake input metadata & nix-private store leakage (filter by sibling system-info.nix to exclude example files)
 nix flake metadata /persist/storage/nix-platform/nix-systems
 nix eval --raw --impure --expr '(builtins.getFlake "path:/persist/storage/nix-platform/nix-systems").inputs.nix-private.outPath'
-fd -H 'keys.txt' /nix/store/*-source 2>/dev/null || true
+for p in /nix/store/*-source/secrets/keys.txt; test -f (path dirname (path dirname $p))/system-info.nix; and echo "$p roots="(nix-store --query --roots (path dirname (path dirname $p)) 2>/dev/null | count); end
 
 # 2. Cross-host eval coupling
 rg 'outputs\.nixosConfigurations|systemsConfig' /persist/storage/nix-platform/nix-systems/
@@ -113,15 +114,17 @@ rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*
 rg -n -A6 'virtualisation\.quadlet\.networks\.' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 rg -n 'type\s*=\s*"env"' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 
-# 6. Option readOnly / visible / internal usage across leaf modules (supplemental grep; Phase 0 counts per repo)
-rg -n 'readOnly|visible|internal' /persist/storage/nix-platform/nix-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
+# 6. Option readOnly / visible / internal usage across leaf modules
+rg -n '\b(readOnly|visible|internal)\s*=\s*(true|false)' --glob '!**/README.md' --glob '!*.json' /persist/storage/nix-platform/nix-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 
 # 7. Privacy pre-flight check against generated review artifacts (strip blank/# comment lines; print filenames/counts only)
 rg -v '^\s*(#|$)' /persist/storage/nix-platform/nix-private/.privacy-denylist | rg -l -i -F -f - /persist/storage/nix-platform/_review-YYYY-MM-DD/
 
-# 8. File/option naming & stack-files hygiene
+# 8. File/option naming, stack-files secret modes, & unquoted sops examples
 rg -n 'volumes\s*=.*\$\{cfg\.(settings|.*File)|pkgs\.writeText' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 rg -n -A8 'stack-files\s*=' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks /persist/storage/nix-platform/nix-systems/systems | rg ':(ro|rw)"'
+rg -n -A8 'stack-files\s*=' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks | rg 'runtimeConfigPath|token|secret|auth'
+rg -n 'example\s*=\s*config\.sops\.secrets' /persist/storage/nix-platform/nix-modules/modules /persist/storage/nix-platform/hm-modules/modules /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 rg -n 'ExecStartPre.*(install|cp)\s' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks
 ```
 

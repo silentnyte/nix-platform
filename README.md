@@ -51,7 +51,7 @@ Each repository maintains its own scope and explicit documentation. Refer to ind
 | Host        | Architecture    | Primary Role                                     | Core Services                                                     |
 | :---------- | :-------------- | :----------------------------------------------- | :---------------------------------------------------------------- |
 | **`m1s`**   | `aarch64-linux` | Identity, DNS, and primary data storage          | Blocky DNS, Authelia SSO, LLDAP, Forgejo, Ntfy, Home Assistant    |
-| **`nixvm`** | `x86_64-linux`  | Telemetry aggregation, media streaming & backups | Prometheus, Loki, OpenObserve, Grafana, Gatus, Homepage, Jellyfin |
+| **`nixvm`** | `x86_64-linux`  | Telemetry aggregation, media streaming & backups | Prometheus, Loki, Grafana, Gatus, Homepage, Jellyfin              |
 | **`vps`**   | `x86_64-linux`  | Public edge ingress & VPN coordination           | Traefik reverse proxy, Headscale control plane, CrowdSec          |
 | **`wsl`**   | `x86_64-linux`  | Development and deployment workstation           | Nix build harness, development shells, administration tooling     |
 
@@ -78,8 +78,11 @@ For complete dependency management rules, see [AGENTS.md §7](AGENTS.md#7-flake-
 System deployments are executed from the workstation or target hosts using `nh` or `nixos-rebuild`:
 
 ```fish
-# Deploy to local or target host
-nh os switch /persist/storage/nix-platform/nix-systems --target <hostname>
+# Deploy to remote host via helper (resolves tsIP -> .local -> hostIP)
+nh-remote <hostname>
+
+# Or run nh directly:
+nh os switch /persist/storage/nix-platform/nix-systems -H <hostname> --target-host admin@<host>
 
 # Or using nixos-rebuild directly:
 nixos-rebuild switch --flake /persist/storage/nix-platform/nix-systems#<hostname>

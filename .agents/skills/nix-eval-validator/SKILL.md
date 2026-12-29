@@ -27,7 +27,7 @@ nix flake check --no-build /persist/storage/nix-platform/<leaf-repo>
 nix eval --json /persist/storage/nix-platform/nix-systems#nixosConfigurations.<host>.config.<attrPath>
 ```
 
-_(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`. `nix-systems/flake.nix` already declares `path:/persist/storage/nix-platform/nix-private`; only pass `--override-input nix-private <path>` when testing an uncommitted alternate `nix-private` directory or an older lock.)_
+_(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe operators without needing `--extra-experimental-features`. `nix-systems/flake.nix` already declares `git+file:///persist/storage/nix-platform/nix-private`; only pass `--override-input nix-private <path>` when testing an uncommitted alternate `nix-private` directory or an older lock.)_
 
 ### 2. Medium Changes (new module/stack, option wiring, or single-host config)
 
