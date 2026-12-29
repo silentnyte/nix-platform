@@ -110,7 +110,7 @@ rg -n 'uid\s*=' /persist/storage/nix-platform/nix-private/system-users.nix | sor
 rg 'template|Unused' /persist/storage/nix-platform/*/modules/ /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/default.nix
 
 # 5. Container network overrides, internal bridge isolation, socket mounts, env secrets, and image pinning
-rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*latest' /persist/storage/nix-platform/nix-quadlet-stacks/
+rg 'mkBefore.*networks|networks.*mkForce|podman\.sock|socketProxy|imageVersion.*latest|image\s*=\s*(mkDefault\s+)?"[^"]*:latest"' /persist/storage/nix-platform/nix-quadlet-stacks/
 rg -n -A6 'virtualisation\.quadlet\.networks\.' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 rg -n 'type\s*=\s*"env"' /persist/storage/nix-platform/nix-quadlet-stacks/quadlet-stacks/
 

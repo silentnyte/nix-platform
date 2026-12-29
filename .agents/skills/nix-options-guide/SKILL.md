@@ -10,7 +10,7 @@ Keep each module's public option surface small, intentional, and self-documentin
 ## 1. When to Create an Option vs. Catch-All vs. Omit
 
 - **Create a dedicated `mkOption`** only for:
-  - Host-varying inputs (`port`, `devices`, `domain`, host toggles), `imageVersion*` (for Renovate), and sops secret paths (`types.path`, no `File` suffix).
+  - Host-varying inputs (`port`, `devices`, `domain`, host toggles) and sops secret paths (`types.path`, no `File` suffix). Container images use `containerConfig.image = mkDefault "<repo>:<tag>";` (or `stackCommon.images.*`) rather than `imageVersion*` options.
   - Standard stack contracts (`enable`, `settings`, `adminUser`, `grafanaDashboards`, `openobserveDashboards`).
   - Cross-module/peer integration contracts (`readOnly = true` outputs or shared submodules).
 - **Use a catch-all instead of many single-purpose options** for rarely tweaked upstream knobs:
