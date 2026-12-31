@@ -28,8 +28,6 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: nix-platform
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/nix-quadlet-stacks
@@ -42,9 +40,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: nix-platform/dashboards-src/package-lock.json
+          cache-dependency-path: dashboards-src/package-lock.json
       - name: Install & Check Dashboards
-        working-directory: nix-platform/dashboards-src
+        working-directory: dashboards-src
         run: |
           npm ci
           npm run typecheck
@@ -53,4 +51,4 @@ jobs:
       - uses: DeterminateSystems/determinate-nix-action@v3
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - name: Run PromQL Delta Rule Tests
-        run: nix shell nixpkgs#prometheus.cli -c promtool test rules nix-platform/dashboards-src/lib/promql_deltas.test.yml
+        run: nix shell nixpkgs#prometheus.cli -c promtool test rules dashboards-src/lib/promql_deltas.test.yml
