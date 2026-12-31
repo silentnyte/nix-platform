@@ -98,6 +98,7 @@ All secret paths live in `nix-private/secrets/{apps-vops,systems-root}/*.yaml` a
       "api_key"     = { source = cfg.apiKey; type = "env"; target = "API_KEY"; };
     };
     ```
+5. **Keep `nix-systems/private/` demo fixture in sync**: Whenever secret keys are added, renamed, or removed in `nix-private/secrets/` (or wired into `nix-systems`), add/update matching dummy entries in **both** `nix-systems/private/decrypted/<group>/<file>.yaml` (gitignored plaintext mirror) and `nix-systems/private/secrets/<group>/<file>.yaml` (encrypted via `SOPS_AGE_KEY_FILE=private/secrets/keys.txt sops ...`) so CI (`--override-input nix-private path:./private`) stays green. Never copy real values from `nix-private` or print `keys.txt`.
 
 ## 6. Automated Documentation
 
