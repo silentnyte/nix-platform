@@ -1,14 +1,18 @@
-# Hidden files (allow agents config)
+# Hidden files (allow agents config & GitHub workflows)
 .*
 !.agents/
+!.github/
 !.gitignore
-!.gitmodules
 
 # Private working documents & logs
 _*
 
-# Standalone & private repos
+# Standalone & peer repos
 nix-private
+nix-systems
+nix-modules
+hm-modules
+nix-quadlet-stacks
 nix-odroid-m1s
 nix-installer
 

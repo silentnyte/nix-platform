@@ -61,6 +61,16 @@ For host configuration specifics and networking flow diagrams, see [nix-systems/
 
 ## Workflow & Deployment
 
+### 0. Workspace Layout
+
+The peer repositories are standalone repos gitignored by `nix-platform` (no git submodules). Clone them directly inside `nix-platform/`:
+
+```fish
+for r in nix-systems nix-modules hm-modules nix-quadlet-stacks nix-installer nix-odroid-m1s
+  git clone "https://github.com/silentnyte/$r.git"
+end
+```
+
 ### 1. Leaf Repositories & Flake Locks
 
 Leaf repositories are peers and never import one another. After modifying a leaf repository:

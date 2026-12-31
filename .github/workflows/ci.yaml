@@ -1,0 +1,56 @@
+name: "CI Dashboards & Workspace Checks"
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "renovate.json5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NIX_CONFIG: |
+    extra-experimental-features = nix-command flakes pipe-operators
+    access-tokens = github.com=${{ github.token }}
+
+jobs:
+  validate-dashboards:
+    name: Validate Dashboards
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: nix-platform
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/nix-quadlet-stacks
+          path: nix-quadlet-stacks
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/nix-modules
+          path: nix-modules
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: nix-platform/dashboards-src/package-lock.json
+      - name: Install & Check Dashboards
+        working-directory: nix-platform/dashboards-src
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run check
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - name: Run PromQL Delta Rule Tests
+        run: nix shell nixpkgs#prometheus.cli -c promtool test rules nix-platform/dashboards-src/lib/promql_deltas.test.yml
