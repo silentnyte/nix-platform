@@ -113,7 +113,7 @@ All secret paths live in `nix-private/secrets/{apps-vops,systems-root}/*.yaml` a
 3. **Git Boundary & Leaf Sync**:
     - **Never** run `git add`, `git commit`, or `git push`.
     - After editing a leaf repo (`hm-modules`, `nix-modules`, `nix-quadlet-stacks`), wait for the user to stage/commit there, then run `nix flake update <repo-name>` in `nix-systems`.
-    - Keep active local `path:` inputs in `nix-systems/flake.nix`; do not switch them to the commented `github:` references.
+    - Active leaf inputs in `nix-systems/flake.nix` use `github:silentnyte/<repo>` (with `nix-private` remaining local `git+file://`). When testing uncommitted local leaf edits, pass `--override-input <repo-name> path:/persist/storage/nix-platform/<repo-name>`; after pushing to GitHub, run `nix flake update <repo-name>` in `nix-systems`.
 4. **Validation Gate**:
     - **Nix**: Validate `.nix` changes with `nix-eval-validator` (tier-appropriate: `alejandra --check` / `deadnix` / `statix` + targeted `nix eval`, up to `nix flake check` / `nixos-rebuild dry-build` / `nix-check-all`) before finishing or recommending a rebuild.
     - **Scripts**: Validate modified scripts in `nix-systems/scripts/` before finishing — run `ruff check` and `basedpyright` (in `standard` mode; zero errors/warnings) on Python scripts, and `bash -n` (plus `shellcheck` when available) on shell scripts.
