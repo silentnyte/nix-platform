@@ -60,6 +60,21 @@ _(Note: `alejandra --check` also validates Nix syntax and handles `|>` pipe oper
     /persist/storage/nix-platform/nix-systems/scripts/nix-check-all
     ```
 
+### 4. Pre-Commit VM Integration Tests (Only When Ready to Commit)
+
+Do **not** run VM integration tests on every edit or line change — rely on Tiers 1–3 while iterating. Run the affected VM test(s) only once a stack, harness, or hub wiring change is ready to commit (always with a `timeout` cap and at most 2–3 VMs in parallel):
+
+```bash
+# nix-quadlet-stacks: affected stack (~1-2 min standard, ~4-6 min heavy)
+timeout --kill-after=15 600 nix build path:/persist/storage/nix-platform/nix-quadlet-stacks#integrationTests.x86_64-linux.<stack>-integration --no-link --option sandbox false -L
+
+# nix-quadlet-stacks: image/Renovate alignment check (fast; run whenever images change)
+python3 /persist/storage/nix-platform/nix-quadlet-stacks/tests/check-renovate-images.py
+
+# nix-systems: host-profile suites (~3 min each)
+timeout --kill-after=15 600 nix build path:/persist/storage/nix-platform/nix-systems#integrationTests.x86_64-linux.vps-core --override-input nix-private path:/persist/storage/nix-platform/nix-systems/private --no-link --option sandbox false -L
+```
+
 ## Error Handling & Trigger
 
 - If any step fails, fix the issue and restart from Tier 1 on the changed file(s).
