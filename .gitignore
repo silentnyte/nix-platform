@@ -1,8 +1,9 @@
-# Hidden files (allow agents config & GitHub workflows)
+# Hidden files (allow agents config, GitHub workflows & gitleaks config)
 .*
 !.agents/
 !.github/
 !.gitignore
+!.gitleaks.toml
 
 # Private working documents & logs
 _*

@@ -1,0 +1,16 @@
+# Gitleaks configuration for nix-platform
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for Nix and Sops"
+paths = [
+  '''\.sops\.yaml$''',
+  '''secrets/.*\.yaml$''',
+  '''flake\.lock$''',
+]
+regexes = [
+  '''ENC\[AES256_GCM,data:.*\]''',
+  '''/nix/store/[a-z0-9]{32}-.*''',
+]
+
